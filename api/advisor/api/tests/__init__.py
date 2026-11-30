@@ -133,6 +133,15 @@ class constants(object):
     host_ht_04_name = 'system04.example.biz'
     host_ht_04_uuid = '00102030-4050-6070-8090-000000000004'
 
+    # Hosts used to exercise validation failure modes
+    nonexistent_host_uuid = '00000000-0000-0000-0000-000000000000'
+    inventory_only_host_uuid = '00112233-4455-6677-8899-0123456789ff'
+    inventory_only_host_name = 'inventory-only.example.com'
+    inventory_only_host_insights_id = 'aabbccdd-1122-3344-5566-7788990011ff'
+    other_org_host_uuid = '00112233-4455-6677-8899-0123456789fe'
+    other_org_host_name = 'other-org.example.com'
+    other_org_host_insights_id = 'aabbccdd-1122-3344-5566-7788990011fe'
+
     remote_branch_uc = 'AABBCCDD-EEFF-FFEE-DDCC-001122334455'
     remote_branch_lc = 'aabbccdd-eeff-ffee-ddcc-001122334455'
     missing_branch = 'AABBCCDD-EEFF-FFEE-DDCC-554433221100'
