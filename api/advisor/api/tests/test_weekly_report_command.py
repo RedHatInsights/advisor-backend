@@ -15,9 +15,12 @@
 # with Insights Advisor. If not, see <https://www.gnu.org/licenses/>.
 
 import base64
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
 from io import StringIO
 import json
+from unittest.mock import patch
+
 import responses
 
 # Can't import outbox directly, it only exists during the tests.
@@ -26,7 +29,10 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone, dateformat
 
-from api.management.commands.weekly_report_emails import get_rhdisabled_rules_systems
+from api.management.commands.weekly_report_emails import (
+    UserLookupError, _get_kessel_permitted_user_ids,
+    get_rhdisabled_rules_systems, get_users_to_email,
+)
 from project_settings import settings
 from api.models import WeeklyReportSubscription, Rule, Tag, AdvisorInventoryHost, Ack
 from api.permissions import has_rbac_permission, http_auth_header_key, make_rbac_url
@@ -520,12 +526,38 @@ class KesselWeeklyReportTest(TestCase):
         mail.outbox = []
         reset_last_email_at()
 
+    @contextmanager
+    def _mock_kessel_env(
+        self, client=True, workspace_return=None, workspace_side_effect=None,
+    ):
+        """Set up the command's Kessel client and feature-flag environment.
+
+        `client` is the value of the Kessel client (None means unavailable).
+        Pass `workspace_return` or `workspace_side_effect` to control the
+        get_workspace_id() lookup.
+        """
+        with ExitStack() as stack:
+            mock_kessel = stack.enter_context(
+                patch('api.management.commands.weekly_report_emails.kessel'))
+            mock_kessel.client.client = client
+            mock_kessel.Workspace.return_value.to_ref.return_value = 'ws-ref'
+            stack.enter_context(self.settings(KESSEL_ENABLED=True))
+            stack.enter_context(patch(
+                'api.management.commands.weekly_report_emails.feature_flag_is_enabled',
+                return_value=True,
+            ))
+            if workspace_return is not None or workspace_side_effect is not None:
+                stack.enter_context(patch(
+                    'api.management.commands.weekly_report_emails.get_workspace_id',
+                    return_value=workspace_return,
+                    side_effect=workspace_side_effect,
+                ))
+            yield mock_kessel
+
     @responses.activate
     def test_kessel_path_filters_by_user_id(self):
         """When Kessel is enabled, only users whose id is in the permitted
         set from StreamedListSubjects should receive emails."""
-        from unittest.mock import patch
-        from api.management.commands.weekly_report_emails import get_users_to_email
 
         responses.add_callback(
             responses.POST, test_middleware_url + '/users',
@@ -551,8 +583,6 @@ class KesselWeeklyReportTest(TestCase):
     @responses.activate
     def test_kessel_path_empty_permitted_set_sends_no_emails(self):
         """When Kessel returns no permitted users, no emails are sent."""
-        from unittest.mock import patch
-        from api.management.commands.weekly_report_emails import get_users_to_email
 
         responses.add_callback(
             responses.POST, test_middleware_url + '/users',
@@ -574,7 +604,6 @@ class KesselWeeklyReportTest(TestCase):
     @responses.activate
     def test_kessel_disabled_falls_back_to_v1(self):
         """When Kessel is disabled, the v1 path is used."""
-        from api.management.commands.weekly_report_emails import get_users_to_email
 
         responses.add_callback(
             responses.POST, test_middleware_url + '/users',
@@ -599,68 +628,24 @@ class KesselWeeklyReportTest(TestCase):
     def test_kessel_error_raises_lookup_error(self):
         """When Kessel errors, _get_kessel_permitted_user_ids raises
         UserLookupError rather than falling back to the v1 check."""
-        from unittest.mock import patch
-        from api.management.commands.weekly_report_emails import (
-            _get_kessel_permitted_user_ids, UserLookupError,
-        )
-
-        with patch('api.management.commands.weekly_report_emails.kessel') as mock_kessel:
-            mock_kessel.client.client = True
-            mock_kessel.Workspace.return_value.to_ref.return_value = 'ws-ref'
-            with patch(
-                'api.management.commands.weekly_report_emails.get_workspace_id',
-                side_effect=Exception("gRPC down"),
-            ):
-                with self.settings(KESSEL_ENABLED=True):
-                    with patch(
-                        'api.management.commands.weekly_report_emails.feature_flag_is_enabled',
-                        return_value=True,
-                    ):
-                        with self.assertRaisesMessage(UserLookupError, 'gRPC down'):
-                            _get_kessel_permitted_user_ids(constants.standard_org)
+        with self._mock_kessel_env(workspace_side_effect=Exception("gRPC down")):
+            with self.assertRaisesMessage(UserLookupError, 'gRPC down'):
+                _get_kessel_permitted_user_ids(constants.standard_org)
 
     def test_kessel_no_workspace_raises_lookup_error(self):
-        from unittest.mock import patch
-        from api.management.commands.weekly_report_emails import (
-            _get_kessel_permitted_user_ids, UserLookupError,
-        )
-
-        with patch('api.management.commands.weekly_report_emails.kessel') as mock_kessel:
-            mock_kessel.client.client = True
-            with patch(
-                'api.management.commands.weekly_report_emails.get_workspace_id',
-                return_value=('', 0.0),
-            ):
-                with self.settings(KESSEL_ENABLED=True):
-                    with patch(
-                        'api.management.commands.weekly_report_emails.feature_flag_is_enabled',
-                        return_value=True,
-                    ):
-                        with self.assertRaisesMessage(UserLookupError, 'no default workspace'):
-                            _get_kessel_permitted_user_ids(constants.standard_org)
+        with self._mock_kessel_env(workspace_return=('', 0.0)):
+            with self.assertRaisesMessage(UserLookupError, 'no default workspace'):
+                _get_kessel_permitted_user_ids(constants.standard_org)
 
     def test_kessel_client_unavailable_raises_lookup_error(self):
-        from unittest.mock import patch
-        from api.management.commands.weekly_report_emails import (
-            _get_kessel_permitted_user_ids, UserLookupError,
-        )
-
-        with patch('api.management.commands.weekly_report_emails.kessel') as mock_kessel:
-            mock_kessel.client.client = None
-            with self.settings(KESSEL_ENABLED=True):
-                with patch(
-                    'api.management.commands.weekly_report_emails.feature_flag_is_enabled',
-                    return_value=True,
-                ):
-                    with self.assertRaisesMessage(UserLookupError, 'not available'):
-                        _get_kessel_permitted_user_ids(constants.standard_org)
+        with self._mock_kessel_env(client=None):
+            with self.assertRaisesMessage(UserLookupError, 'not available'):
+                _get_kessel_permitted_user_ids(constants.standard_org)
 
     @responses.activate
     def test_kessel_error_skips_org_without_deleting(self):
         """A Kessel lookup failure skips the org: no emails, and no
         subscriptions deleted even with --delete-expired-users."""
-        from unittest.mock import patch
-        from api.management.commands.weekly_report_emails import UserLookupError
 
         responses.add_callback(
             responses.POST, test_middleware_url + '/users',
