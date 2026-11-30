@@ -436,13 +436,13 @@ SPECTACULAR_SETTINGS = {
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
 }
 # Have to do this after the above to get the description
-SPECTACULAR_SETTINGS['SERVERS'] = [
-    {'url': url, 'description': SPECTACULAR_SETTINGS['DESCRIPTION']}
-    for url in (
-        ['http://localhost:8000/'] if DEBUG else [
-            'https://console.redhat.com/',
-        ]
+openapi_server_url = os.getenv('OPENAPI_SETTINGS_SERVERS')
+if not openapi_server_url:
+    openapi_server_url = (
+        'http://localhost:8000/' if DEBUG else 'https://console.redhat.com/'
     )
+SPECTACULAR_SETTINGS['SERVERS'] = [
+    {'url': openapi_server_url, 'description': SPECTACULAR_SETTINGS['DESCRIPTION']}
 ]
 
 # Add to prometheus metrics the Advisor version info (when running in OpenShift)
