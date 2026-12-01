@@ -361,6 +361,65 @@ class TestRHAttributeSpanProcessor(SimpleTestCase):
             self.assertEqual(span.attributes.get("rh.org_id"), "org-" + suffix)
 
 
+class TestOTelAttributeTruncationFilter(SimpleTestCase):
+    """The SDK's per-attribute truncation warning must not flood WARNING logs."""
+
+    @staticmethod
+    def _record(name, level, msg):
+        import logging
+        return logging.LogRecord(
+            name=name,
+            level=level,
+            pathname="test.py",
+            lineno=10,
+            msg=msg,
+            args=(),
+            exc_info=None,
+        )
+
+    def test_truncation_warning_is_downgraded_to_debug(self):
+        import logging
+
+        log_filter = telemetry.OTelAttributeTruncationFilter()
+        record = self._record(
+            "opentelemetry.attributes", logging.WARNING,
+            "String attribute value exceeds max length of 1024, truncating.",
+        )
+        self.assertTrue(log_filter.filter(record))
+        self.assertEqual(record.levelno, logging.DEBUG)
+        self.assertEqual(record.levelname, "DEBUG")
+
+    def test_other_warnings_are_untouched(self):
+        import logging
+
+        log_filter = telemetry.OTelAttributeTruncationFilter()
+        # A different message from the same logger
+        record = self._record(
+            "opentelemetry.attributes", logging.WARNING,
+            "Invalid type NoneType for attribute value.",
+        )
+        self.assertTrue(log_filter.filter(record))
+        self.assertEqual(record.levelno, logging.WARNING)
+        # The same message from a different logger
+        record = self._record(
+            "advisor-log", logging.WARNING,
+            "String attribute value exceeds max length of 1024, truncating.",
+        )
+        self.assertTrue(log_filter.filter(record))
+        self.assertEqual(record.levelno, logging.WARNING)
+
+    def test_non_warning_records_are_untouched(self):
+        import logging
+
+        log_filter = telemetry.OTelAttributeTruncationFilter()
+        record = self._record(
+            "opentelemetry.attributes", logging.ERROR,
+            "String attribute value exceeds max length of 1024, truncating.",
+        )
+        self.assertTrue(log_filter.filter(record))
+        self.assertEqual(record.levelno, logging.ERROR)
+
+
 class TestOTelLoggingCorrelation(SimpleTestCase):
     def setUp(self):
         super().setUp()

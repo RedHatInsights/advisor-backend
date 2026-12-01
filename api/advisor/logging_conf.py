@@ -109,7 +109,17 @@ LOGGING = {
             'handlers': ['console'],
             'level': 'WARNING',
             'propagate': False,
-        }
+        },
+        # OpenTelemetry's SDK logs a WARNING for every span attribute it
+        # truncates to OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT.  Long
+        # db.statement values are routine here, so downgrade that message to
+        # DEBUG rather than flooding production logs.
+        'opentelemetry.attributes': {
+            'handlers': ['console'],
+            'level': LOG_LEVEL,
+            'propagate': False,
+            'filters': ['otel_attribute_truncation'],
+        },
     },
     'filters': {
         'hide_metrics': {
@@ -118,6 +128,9 @@ LOGGING = {
         },
         'otel_context': {
             '()': 'telemetry.OTelContextualFilter',
+        },
+        'otel_attribute_truncation': {
+            '()': 'telemetry.OTelAttributeTruncationFilter',
         },
     },
 }
