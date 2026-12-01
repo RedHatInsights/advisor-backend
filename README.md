@@ -467,6 +467,7 @@ These are the actual topics read and written to when we use Kafka
 - `STATIC_URL` - Default: `/apps/insights/`
 - `STATIC_ROOT` - Default: `/tmp/static`
 - `ENABLE_AUTOSUB` - Default: `false`
+- `MIGRATION_LOCK_TIMEOUT_SECONDS` - Seconds an init container waits for the migration advisory lock (`0` = wait forever); Default: `600`
 - `OPENAPI_SETTINGS_SERVERS` - Overrides the OpenAPI servers URL; Default: `https://console.redhat.com/` (`http://localhost:8000/` when `DEBUG`)
 
 # Notes
