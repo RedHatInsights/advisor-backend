@@ -218,6 +218,26 @@ def set_rbac_success(request: Request, message: str) -> None:
     logger.debug(message)
 
 
+def set_rbac_skip(request: Request, message: str) -> bool:
+    """
+    Record that a permission class does not apply to this request.
+
+    Permission classes are often ORed together (for example the default
+    InsightsRBACPermission | CertAuthPermission), and a class that does not
+    handle the request's identity type legitimately returns False so that the
+    next class can decide.  That is expected control flow rather than a
+    failure, so record the reason at DEBUG level.  Use set_rbac_failure() for
+    genuine failures within the identity types a class does handle.
+
+    This still denies access: like set_rbac_failure() it returns False, and
+    only the log level differs.  If the class is used on its own or chained
+    with other classes (rather than ORed), the request is denied as before.
+    """
+    setattr(request, 'rbac_message', message)
+    logger.debug("RBAC permission class not applicable: %s", message)
+    return False
+
+
 def make_rbac_request(rbac_url: str, request: Request) -> tuple[Response | None, float]:
     """
     Make a request to the RBAC service for v1/access permission checks.
@@ -974,6 +994,14 @@ class InsightsRBACPermission(BasePermission):
             return set_rbac_failure(request, 'org_id not in identity')
         user_data = request_to_user_data(request)
         if not user_data:
+            # Cert-authenticated systems deliberately have no user section in
+            # their identity (see user_details_key above); they are authorised
+            # by CertAuthPermission, which is ORed with this class in the
+            # default permission set.  Reaching this class as a system is
+            # therefore expected control flow, not a failure, and must not be
+            # logged at WARNING level for every system request.
+            if identity.get('type') == 'System':
+                return set_rbac_skip(request, 'system identity: no user data in request')
             return set_rbac_failure(request, 'missing user data in request')
         if 'username' not in user_data:
             return set_rbac_failure(request, 'no "username" field in identity type data')

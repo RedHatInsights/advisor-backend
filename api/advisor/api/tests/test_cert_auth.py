@@ -100,6 +100,18 @@ class CertAuthTestCase(TestCase):
         )
         self.assertEqual(response.status_code, 403, "System property has non-UUID cn check failed")
 
+    def test_system_request_does_not_log_rbac_warning(self):
+        # Cert-auth system requests reach InsightsRBACPermission before
+        # CertAuthPermission (the two are ORed together); having no user
+        # data in a system identity is expected and must not be logged as
+        # an RBAC failure.
+        with self.assertNoLogs('advisor-log', level='WARNING'):
+            response = self.client.get(
+                reverse('system-list'),
+                **self.sat_cert_auth_header,
+            )
+        self.assertEqual(response.status_code, 200)
+
     def test_list_system_satellite(self):
         # Host 03 is the nominal Satellite, so it should see all the systems
         # it owns.
