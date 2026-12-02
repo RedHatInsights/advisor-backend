@@ -17,6 +17,35 @@ from project_settings.settings import string_to_bool
 
 logger = logging.getLogger("advisor-telemetry")
 
+
+class OTelAttributeTruncationFilter(logging.Filter):
+    """
+    Downgrade the OpenTelemetry SDK's per-attribute truncation warning.
+
+    The SDK logs "String attribute value exceeds max length of %d,
+    truncating." at WARNING every time a span attribute is longer than
+    OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT.  Advisor's generated SQL regularly
+    produces db.statement values over the 1024-character limit, so this fires
+    on a large share of database spans; truncation is the intended behaviour
+    of the limit, not an application problem.
+
+    Downgrading to DEBUG keeps the message available when running at debug
+    level without flooding production logs at WARNING.
+    """
+
+    TRUNCATION_MESSAGE_PREFIX = "String attribute value exceeds max length"
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if (
+            record.name == "opentelemetry.attributes"
+            and record.levelno == logging.WARNING
+            and record.getMessage().startswith(self.TRUNCATION_MESSAGE_PREFIX)
+        ):
+            record.levelno = logging.DEBUG
+            record.levelname = "DEBUG"
+        return True
+
+
 _INITIALIZED_PID: Optional[int] = None
 _IS_INITIALIZED = False
 _MISSING = object()
