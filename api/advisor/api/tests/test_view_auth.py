@@ -845,6 +845,31 @@ class TestInsightsRBACPermissionKessel(TestCase):
             self.assertTrue(irbp.has_object_permission(request, view, host))
 
 
+class TestInsightsRBACPermissionIdentityTypes(TestCase):
+    """
+    Cert-auth systems have no user data; that must not log an RBAC WARNING,
+    but malformed User/ServiceAccount identities still must.
+    """
+
+    def test_system_identity_is_skipped_without_warning(self):
+        request = request_object_for_testing(
+            auth_by=RHIdentityAuthentication,
+            system_opts=constants.host_03_system_data,
+        )
+        with self.assertNoLogs('advisor-log', level='WARNING'):
+            self.assertFalse(InsightsRBACPermission().has_permission(request, FakeView()))
+        self.assertEqual(request.rbac_message, 'system identity: no user data in request')
+
+    def test_missing_user_data_still_warns(self):
+        for identity_type in ('User', 'ServiceAccount'):
+            with self.subTest(identity_type=identity_type):
+                request = request_object_for_testing(auth_by=RHIdentityAuthentication)
+                request.auth = {'org_id': constants.standard_org, 'type': identity_type}
+                with self.assertLogs('advisor-log', level='WARNING') as logs:
+                    self.assertFalse(InsightsRBACPermission().has_permission(request, FakeView()))
+                self.assertIn('missing user data in request', '\n'.join(logs.output))
+
+
 class TestTurnpikeAuthentication(TestCase):
     TIAClass = TurnpikeIdentityAuthentication()
 
