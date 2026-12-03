@@ -21,6 +21,8 @@ from rest_framework.response import Response
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 
+from django.conf import settings
+
 from api.filters import (
     filter_on_param, host_tags_query_param,
     filter_multi_param, filter_system_profile_sap_system_query_param,
@@ -65,8 +67,10 @@ class RedHatAllAcksPermission(IsRedHatInternalUser):
         Display who disabled a rule on a system, when, and their justification
         for disabling it.  Host acks are selected by their ID number.
         """,
+        tags=[settings.ON_PREMISES_TAG],
     )
 )
+@extend_schema(tags=[settings.ON_PREMISES_TAG])
 class HostAckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     """
     HostAcks acknowledge (and therefore hide) a rule from view in an account
@@ -106,6 +110,7 @@ class HostAckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             filter_system_profile_sap_sids_contains_query_param,
             host_group_name_query_param,
         ],
+        tags=[settings.ON_PREMISES_TAG],
     )
     def list(self, request, format=None):
         """
@@ -128,7 +133,8 @@ class HostAckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
         request=HostAckInputSerializer,
         responses={
             200: HostAckSerializer(many=False),
-        }
+        },
+        tags=[settings.ON_PREMISES_TAG],
     )
     def create(self, request, format=None):
         """
@@ -158,7 +164,8 @@ class HostAckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
 
     @extend_schema(
         request=HostAckJustificationSerializer,
-        responses={200: HostAckJustificationSerializer(many=False)}
+        responses={200: HostAckJustificationSerializer(many=False)},
+        tags=[settings.ON_PREMISES_TAG],
     )
     def update(self, request, pk, format=None, partial=False):
         """
@@ -187,6 +194,7 @@ class HostAckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
 
     @extend_schema(
         responses={204: str},
+        tags=[settings.ON_PREMISES_TAG],
     )
     def destroy(self, request, pk):
         """
