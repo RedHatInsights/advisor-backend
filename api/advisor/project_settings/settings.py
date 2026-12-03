@@ -423,6 +423,11 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
+foreman_tag_description = os.getenv('FOREMAN_TAG_DESCRIPTION')
+
+if not foreman_tag_description:
+    foreman_tag_description = 'Endpoints for Foreman'
+
 # Spectacular schema generation settings
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Insights Advisor API',
@@ -434,6 +439,12 @@ SPECTACULAR_SETTINGS = {
     # Sidecar settings for local use, ignored in production:
     'SWAGGER_UI_DIST': 'SIDECAR',
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
+    'TAGS': [
+        {
+            'name': 'foreman',
+            "description": foreman_tag_description
+        }
+    ],
 }
 # Have to do this after the above to get the description
 openapi_server_url = os.getenv('OPENAPI_SETTINGS_SERVERS')
