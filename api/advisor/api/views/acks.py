@@ -52,7 +52,7 @@ class RedHatAllAcksPermission(IsRedHatInternalUser):
         Display the list of rules that have been disabled or acknowledged in
         this account, along with who disabled them and their justification.
         """,
-        tags=['foreman'],
+        tags=['on-premises'],
     )
 )
 @method_decorator(
@@ -63,7 +63,7 @@ class RedHatAllAcksPermission(IsRedHatInternalUser):
         Display who disabled a rule in this account, when, and their
         justification for disabling it.
         """,
-        tags=['foreman'],
+        tags=['on-premises'],
     )
 )
 class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
@@ -121,7 +121,7 @@ class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=AckInputSerializer,
         responses={200: AckSerializer(many=False)},
-        tags=['foreman'],
+        tags=['on-premises'],
     )
     def create(self, request, format=None):
         """
@@ -152,7 +152,7 @@ class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=AckJustificationSerializer,
         responses={200: AckSerializer(many=False)},
-        tags=['foreman'],
+        tags=['on-premises'],
     )
     def update(self, request, rule_id, format=None):
         """
@@ -177,7 +177,7 @@ class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
 
     @extend_schema(
         responses={204: str},
-        tags=['foreman'],
+        tags=['on-premises'],
     )
     def destroy(self, request, rule_id, format=None):
         """

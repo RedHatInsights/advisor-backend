@@ -95,7 +95,7 @@ class SystemViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             has_disabled_recommendation_query_param,
             system_type_query_param,
         ],
-        tags=['foreman'],
+        tags=['on-premises'],
     )
     def list(self, request, format=None):
         """
@@ -120,7 +120,7 @@ class SystemViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             system_type_query_param,
         ],
         responses={200: ReportSerializer(many=True)},
-        tags=['foreman'],
+        tags=['on-premises'],
     )
     @action(detail=True, pagination_class=None)
     # @set_resource(scope=ResourceScope.HOST)  - needed for Kessel?

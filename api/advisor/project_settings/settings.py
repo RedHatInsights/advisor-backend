@@ -423,10 +423,10 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
-foreman_tag_description = os.getenv('FOREMAN_TAG_DESCRIPTION')
+on_premises_tag_description = os.getenv('ON_PREMISES_TAG_DESCRIPTION')
 
-if not foreman_tag_description:
-    foreman_tag_description = 'Endpoints for Foreman'
+if not on_premises_tag_description:
+    on_premises_tag_description = 'Endpoints for On Premises'
 
 # Spectacular schema generation settings
 SPECTACULAR_SETTINGS = {
@@ -441,8 +441,8 @@ SPECTACULAR_SETTINGS = {
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
     'TAGS': [
         {
-            'name': 'foreman',
-            "description": foreman_tag_description
+            'name': 'on-premises',
+            "description": on_premises_tag_description
         }
     ],
 }

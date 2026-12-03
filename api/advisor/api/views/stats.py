@@ -145,7 +145,7 @@ class StatsViewSet(viewsets.ViewSet):
     @extend_schema(
         responses={200: OverviewStatsSerializer},
         parameters=standard_parameters,
-        tags=['foreman'],
+        tags=['on-premises'],
     )
     def overview(self, request, format=None):
         """
