@@ -24,6 +24,8 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from drf_spectacular.utils import extend_schema
 
+from api.views.swagger import ON_PREMISES_TAG
+
 from api.models import Ack, Rule
 from api.serializers import (
     AckSerializer, AllAckSerializer, AckInputSerializer,
@@ -52,7 +54,7 @@ class RedHatAllAcksPermission(IsRedHatInternalUser):
         Display the list of rules that have been disabled or acknowledged in
         this account, along with who disabled them and their justification.
         """,
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
 )
 @method_decorator(
@@ -63,7 +65,7 @@ class RedHatAllAcksPermission(IsRedHatInternalUser):
         Display who disabled a rule in this account, when, and their
         justification for disabling it.
         """,
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
 )
 class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
@@ -121,7 +123,7 @@ class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=AckInputSerializer,
         responses={200: AckSerializer(many=False)},
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     def create(self, request, format=None):
         """
@@ -152,7 +154,7 @@ class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=AckJustificationSerializer,
         responses={200: AckSerializer(many=False)},
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     def update(self, request, rule_id, format=None):
         """
@@ -177,7 +179,7 @@ class AckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
 
     @extend_schema(
         responses={204: str},
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     def destroy(self, request, rule_id, format=None):
         """

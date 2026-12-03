@@ -23,6 +23,8 @@ from rest_framework.response import Response
 from rest_framework.reverse import reverse
 from drf_spectacular.utils import extend_schema
 
+from api.views.swagger import ON_PREMISES_TAG
+
 from api.filters import (
     host_tags_query_param,
     filter_system_profile_sap_sids_contains_query_param,
@@ -145,7 +147,7 @@ class StatsViewSet(viewsets.ViewSet):
     @extend_schema(
         responses={200: OverviewStatsSerializer},
         parameters=standard_parameters,
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     def overview(self, request, format=None):
         """

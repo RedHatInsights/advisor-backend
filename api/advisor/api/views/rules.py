@@ -28,6 +28,8 @@ from rest_framework.response import Response
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 
+from api.views.swagger import ON_PREMISES_TAG
+
 from api.filters import (
     value_of_param, filter_on_param, host_tags_query_param,
     filter_system_profile_sap_sids_contains_query_param,
@@ -347,7 +349,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             workload_query_param,
             host_group_name_query_param, update_method_query_param,
         ],
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     def list(self, request, format=None):
         """
@@ -411,7 +413,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
 
     @extend_schema(
         parameters=[host_tags_query_param, host_group_name_query_param],
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     def retrieve(self, request, rule_id, format=None):
         """
@@ -429,7 +431,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=MultiHostAckSerializer(many=False),
         responses={200: MultiAckResponseSerializer(many=False)},
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     @action(detail=True, methods=['post'])
     def ack_hosts(self, request, rule_id, format=None):
@@ -586,7 +588,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             system_type_query_param,
         ],
         responses={200: SystemsForRuleSerializer(many=False)},
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
     )
     @action(detail=True, renderer_classes=(JSONRenderer, SystemsForRuleCSVRenderer, ))
     def systems(self, request, rule_id, format=None):
@@ -634,7 +636,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             system_type_query_param,
         ],
         responses={200: SystemsDetailSerializer(many=True)},
-        tags=['on-premises'],
+        tags=[ON_PREMISES_TAG],
         # should_page=True,  # How do we support this now?
     )
     @action(detail=True)
