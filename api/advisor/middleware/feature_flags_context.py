@@ -25,9 +25,9 @@ def feature_flags_context(get_response):
     Injects the user org_id into the unleash static context
     """
     def middleware(request):
-        context = {"orgId": _get_user_org_id(request)}
         client = unleash_client()
-        client.unleash_static_context.update(context)
+        if client is not None:
+            client.unleash_static_context.update({"orgId": _get_user_org_id(request)})
         response = get_response(request)
         return response
 
