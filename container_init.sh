@@ -39,8 +39,8 @@ echo "Initializing/updating database environment ..."
 if [ "${ENABLE_INIT_CONTAINER_MIGRATIONS,,}" == "true" ]; then
     echo "Showing database migrations for api and tasks ..."
     pipenv run python api/advisor/manage.py showmigrations --traceback --verbosity=3 api tasks
-    echo "Running all database migrations ..."
-    pipenv run python api/advisor/manage.py migrate --traceback --noinput --verbosity=3
+    echo "Running all database migrations (serialized with an advisory lock) ..."
+    pipenv run python api/advisor/manage.py migrate_with_lock --traceback --verbosity=3
     echo "After migrations applied ..."
     pipenv run python api/advisor/manage.py showmigrations --traceback --verbosity=3 api tasks
 fi
