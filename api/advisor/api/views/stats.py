@@ -23,7 +23,7 @@ from rest_framework.response import Response
 from rest_framework.reverse import reverse
 from drf_spectacular.utils import extend_schema
 
-from api.views.swagger import ON_PREMISES_TAG
+from django.conf import settings
 
 from api.filters import (
     host_tags_query_param,
@@ -147,7 +147,7 @@ class StatsViewSet(viewsets.ViewSet):
     @extend_schema(
         responses={200: OverviewStatsSerializer},
         parameters=standard_parameters,
-        tags=[ON_PREMISES_TAG],
+        tags=[settings.ON_PREMISES_TAG],
     )
     def overview(self, request, format=None):
         """

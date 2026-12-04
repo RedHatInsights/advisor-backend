@@ -84,6 +84,8 @@ SAT_COMPAT_PATH_PREFIX_V1 = f'{SAT_COMPAT_BASE_PATH}/v1/'
 SAT_COMPAT_PATH_PREFIX_V2 = f'{SAT_COMPAT_BASE_PATH}/v2/'
 SAT_COMPAT_PATH_PREFIX_V3 = f'{SAT_COMPAT_BASE_PATH}/v3/'
 
+ON_PREMISES_TAG = 'on-premises'
+
 ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", _DEFAULT_ALLOWED_HOSTS).split(",")
 
 USE_X_FORWARDED_HOST = True
@@ -441,7 +443,7 @@ SPECTACULAR_SETTINGS = {
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
     'TAGS': [
         {
-            'name': 'on-premises',
+            'name': ON_PREMISES_TAG,
             "description": on_premises_tag_description
         }
     ],
