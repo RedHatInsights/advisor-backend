@@ -21,6 +21,8 @@ from rest_framework.response import Response
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 
+from django.conf import settings
+
 from api.filters import (
     filter_on_param, host_tags_query_param,
     filter_multi_param,
@@ -64,8 +66,10 @@ class RedHatAllAcksPermission(IsRedHatInternalUser):
         Display who disabled a rule on a system, when, and their justification
         for disabling it.  Host acks are selected by their ID number.
         """,
+        tags=[settings.ON_PREMISES_TAG],
     )
 )
+@extend_schema(tags=[settings.ON_PREMISES_TAG])
 class HostAckViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     """
     HostAcks acknowledge (and therefore hide) a rule from view in an account

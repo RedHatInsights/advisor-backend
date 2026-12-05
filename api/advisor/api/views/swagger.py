@@ -28,6 +28,8 @@ from drf_spectacular.views import (
 from api import permissions
 # from project_settings import settings
 
+ON_PREMISES_TAG = 'on-premises'
+
 
 def sanitise_param_pattern_regex(pattern):
     """
