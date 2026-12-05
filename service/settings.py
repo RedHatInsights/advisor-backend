@@ -171,7 +171,7 @@ AUTOACK = {
     'JUSTIFICATION': 'Disabled by default - enable to begin detection'
 }
 
-KESSEL_ENABLED = os.getenv("KESSEL_ENABLED", "false").lower == 'true'
+KESSEL_ENABLED = os.getenv("KESSEL_ENABLED", "false").lower() == 'true'
 KESSEL_URL = os.getenv('KESSEL_URL', 'device under test')
 KESSEL_AUTH_ENABLED = os.getenv("KESSEL_AUTH_ENABLED", "false").lower() == "true"
 KESSEL_AUTH_CLIENT_ID = os.getenv("KESSEL_AUTH_CLIENT_ID", "")

@@ -20,6 +20,8 @@ from UnleashClient import UnleashClient
 from UnleashClient.clients.unleash_client import _RunState
 
 
+logger = logging.getLogger(__name__)
+
 # Define actual feature flags here, to be used as module properties.
 FLAG_ADVISOR_KESSEL_ENABLED = "advisor.kessel_enabled"
 
@@ -69,7 +71,16 @@ class Client:
         for logger_name in ["UnleashClient", "apscheduler.scheduler", "apscheduler.executors"]:
             logging.getLogger(logger_name).setLevel(self._verbose_log_level)
 
-    def connect(self) -> UnleashClient:
+    def connect(self) -> UnleashClient | None:
+        if not self._url:
+            # No Unleash server is configured (e.g. ephemeral environments
+            # without a Clowder feature flags provider), so there is nothing
+            # to connect to.  Flags resolve via custom_fallback() instead.
+            logger.warning(
+                "No Unleash URL configured; feature flags will use their fallback values"
+            )
+            return None
+
         self._update_custom_header()
         self._set_log_severity()
 
@@ -135,13 +146,15 @@ class set_unleash_flag(object):
         return wrapper
 
 
-def unleash_client() -> UnleashClient:
+def unleash_client() -> UnleashClient | None:
     return _client
 
 
 def feature_flag_is_enabled(feature: str, context: dict = None) -> bool:
     if setting('ENVIRONMENT', 'prod') == 'dev' and feature in _test_settings:
         return _test_settings[feature]
+    if _client is None:
+        return custom_fallback(feature, context or {})
     return _client.is_enabled(feature, context=context, fallback_function=custom_fallback)
 
 
