@@ -34,6 +34,7 @@ from api.management.commands.weekly_report_emails import (
     get_rhdisabled_rules_systems, get_users_to_email,
 )
 from project_settings import settings
+from api import kessel
 from api.models import WeeklyReportSubscription, Rule, Tag, AdvisorInventoryHost, Ack
 from api.permissions import has_rbac_permission, http_auth_header_key, make_rbac_url
 from api.tests import constants, update_stale_dates
@@ -687,3 +688,44 @@ class AdvisorInventoryWeeklyReportTestCase(TestCase):
         self.assertIn('stale', stats)
         self.assertIsInstance(stats['total'], int)
         self.assertTrue(stats['total'] > 0)
+
+
+class KesselSubjectsWithPermissionTest(TestCase):
+    """Test the Kessel.subjects_with_permission StreamedListSubjects call."""
+
+    def test_subjects_with_permission_sends_no_pagination(self):
+        """
+        Kessel/SpiceDB reject any pagination limit on LookupSubjects, so
+        the request must not set one; the test client raises if it does.
+        """
+        with self.settings(KESSEL_URL='device under test'):
+            client = kessel.Kessel()
+        workspace = kessel.Workspace(constants.kessel_std_workspace_id).to_ref()
+        client.client.add_lookup_subjects_response(
+            workspace, [constants.test_user_id, constants.test_service_user_id]
+        )
+
+        user_ids, _ = client.subjects_with_permission(
+            workspace, 'advisor_weekly_report_view'
+        )
+        self.assertEqual(
+            user_ids, [constants.test_user_id, constants.test_service_user_id]
+        )
+
+    def test_paginated_subjects_request_is_rejected(self):
+        """
+        The test client rejects a paginated StreamedListSubjects request
+        like Kessel does, so a reintroduced limit fails the test above.
+        """
+        with self.settings(KESSEL_URL='device under test'):
+            client = kessel.Kessel()
+        workspace = kessel.Workspace(constants.kessel_std_workspace_id).to_ref()
+        client.client.add_lookup_subjects_response(workspace, [constants.test_user_id])
+        request = kessel.streamed_list_subjects_request_pb2.StreamedListSubjectsRequest(
+            resource=workspace.as_pb2(),
+            relation='advisor_weekly_report_view',
+            subject_type=kessel.principal_subject_type,
+            pagination=kessel.request_pagination_pb2.RequestPagination(limit=1000),
+        )
+        with self.assertRaisesRegex(NotImplementedError, 'concrete limit is not yet supported'):
+            client.client.StreamedListSubjects(request)

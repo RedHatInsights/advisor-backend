@@ -204,35 +204,25 @@ def get_subjects(
     subject_type: representation_type_pb2.RepresentationType,
     relation: str,
     resource: resource_reference_pb2.ResourceReference,
-    limit: int = 1000,
-    fetch_all=True
 ) -> Generator[
     subject_reference_pb2.SubjectReference, None, None
 ]:
     """
     Get all subjects that have the given relation to the given resource.
     Inverse of get_resources: given a resource, find the subjects.
+
+    No pagination is sent: Kessel passes it through to SpiceDB's
+    LookupSubjects, which rejects a nonzero limit or a cursor with
+    'Unimplemented: concrete limit is not yet supported'.  Without a limit
+    the whole result set is streamed in a single response.
     """
-    continuation_token = None
-    while True:
-        request = streamed_list_subjects_request_pb2.StreamedListSubjectsRequest(
-            resource=resource,
-            relation=relation,
-            subject_type=subject_type,
-            pagination=request_pagination_pb2.RequestPagination(
-                limit=limit,
-                continuation_token=continuation_token
-            )
-        )
-        last_data = None
-        for data in client_stub.StreamedListSubjects(request, timeout=settings.KESSEL_TIMEOUT):
-            yield data.subject
-            last_data = data
-        if not fetch_all or last_data is None:
-            break
-        continuation_token = last_data.pagination.continuation_token
-        if not continuation_token:
-            break
+    request = streamed_list_subjects_request_pb2.StreamedListSubjectsRequest(
+        resource=resource,
+        relation=relation,
+        subject_type=subject_type,
+    )
+    for data in client_stub.StreamedListSubjects(request, timeout=settings.KESSEL_TIMEOUT):
+        yield data.subject
 
 
 #############################################################################
@@ -378,7 +368,8 @@ class TestClient(inventory_service_pb2_grpc.KesselInventoryServiceStub):
         """
         When subjects for this resource are requested, return these user_ids.
         """
-        resource_str = str(resource)
+        # Key on the PB2 form, which is what StreamedListSubjects receives
+        resource_str = str(resource.as_pb2())
         response_objs = [
             SimpleNamespace(
                 subject=SimpleNamespace(
@@ -391,13 +382,16 @@ class TestClient(inventory_service_pb2_grpc.KesselInventoryServiceStub):
         self.lookup_subjects_responses[resource_str] = response_objs
 
     def del_lookup_subjects_response(self, resource: ResourceRef):
-        resource_str = str(resource)
+        resource_str = str(resource.as_pb2())
         del self.lookup_subjects_responses[resource_str]
 
     def StreamedListSubjects(
         self, request: streamed_list_subjects_request_pb2.StreamedListSubjectsRequest,
         timeout: float | None = None
     ) -> list:
+        if request.HasField('pagination'):
+            # Kessel/SpiceDB reject pagination on LookupSubjects
+            raise NotImplementedError("concrete limit is not yet supported")
         resource = request.resource
         resource_str = str(resource)
         if resource_str in self.lookup_subjects_responses:
