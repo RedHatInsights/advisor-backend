@@ -23,6 +23,8 @@ from rest_framework.response import Response
 from rest_framework.reverse import reverse
 from drf_spectacular.utils import extend_schema
 
+from django.conf import settings
+
 from api.filters import (
     host_tags_query_param,
     filter_system_profile_sap_sids_contains_query_param,
@@ -141,11 +143,10 @@ class StatsViewSet(viewsets.ViewSet):
             )
         return Response(urls)
 
-    @action(detail=False)
     @extend_schema(
-        responses={200: OverviewStatsSerializer},
-        parameters=standard_parameters,
+        tags=[settings.ON_PREMISES_TAG],
     )
+    @action(detail=False)
     def overview(self, request, format=None):
         """
         Show overview statistics for this user
