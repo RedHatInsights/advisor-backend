@@ -82,6 +82,8 @@ SAT_COMPAT_PATH_PREFIX_V1 = f'{SAT_COMPAT_BASE_PATH}/v1/'
 SAT_COMPAT_PATH_PREFIX_V2 = f'{SAT_COMPAT_BASE_PATH}/v2/'
 SAT_COMPAT_PATH_PREFIX_V3 = f'{SAT_COMPAT_BASE_PATH}/v3/'
 
+ON_PREMISES_TAG = 'on-premises'
+
 ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", _DEFAULT_ALLOWED_HOSTS).split(",")
 
 USE_X_FORWARDED_HOST = True
@@ -377,6 +379,11 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
 }
 
+on_premises_tag_description = os.getenv('ON_PREMISES_TAG_DESCRIPTION')
+
+if not on_premises_tag_description:
+    on_premises_tag_description = 'Endpoints for On Premises'
+
 # Spectacular schema generation settings
 SPECTACULAR_SETTINGS = {
     'TITLE': 'Insights Advisor API',
@@ -388,15 +395,21 @@ SPECTACULAR_SETTINGS = {
     # Sidecar settings for local use, ignored in production:
     'SWAGGER_UI_DIST': 'SIDECAR',
     'SWAGGER_UI_FAVICON_HREF': 'SIDECAR',
+    'TAGS': [
+        {
+            'name': ON_PREMISES_TAG,
+            "description": on_premises_tag_description
+        }
+    ],
 }
 # Have to do this after the above to get the description
-SPECTACULAR_SETTINGS['SERVERS'] = [
-    {'url': url, 'description': SPECTACULAR_SETTINGS['DESCRIPTION']}
-    for url in (
-        ['http://localhost:8000/'] if DEBUG else [
-            'https://console.redhat.com/',
-        ]
+openapi_server_url = os.getenv('OPENAPI_SETTINGS_SERVERS')
+if not openapi_server_url:
+    openapi_server_url = (
+        'http://localhost:8000/' if DEBUG else 'https://console.redhat.com/'
     )
+SPECTACULAR_SETTINGS['SERVERS'] = [
+    {'url': openapi_server_url, 'description': SPECTACULAR_SETTINGS['DESCRIPTION']}
 ]
 
 # Add to prometheus metrics the Advisor version info (when running in OpenShift)
