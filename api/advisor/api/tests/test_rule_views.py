@@ -1800,22 +1800,25 @@ class RuleTestCase(TestCase):
         )
 
     def test_rule_ack_hosts_inventory_only_host(self):
-        """Bulk-acking a host in AdvisorInventoryHost but not in Host must 400."""
+        """Bulk-acking a host in InventoryHost but not in Host must 400."""
         from datetime import timedelta, datetime
-        from api.models import AdvisorInventoryHost, HostAck
+        from api.models import InventoryHost, HostAck
         inventory_only_uuid = constants.inventory_only_host_uuid
         now = datetime.now()
-        AdvisorInventoryHost.objects.create(
-            inventory_id=inventory_only_uuid,
+        InventoryHost.objects.create(
+            id=inventory_only_uuid,
             org_id=constants.standard_org,
             account=constants.standard_acct,
             display_name=constants.inventory_only_host_name,
             tags=[],
+            groups=[],
             updated=now,
             created=now,
-            last_check_in=now,
             stale_timestamp=now + timedelta(days=1),
+            stale_warning_timestamp=now + timedelta(days=8),
+            culled_timestamp=now + timedelta(days=15),
             insights_id=constants.inventory_only_host_insights_id,
+            system_profile={},
         )
         response = self.client.post(
             reverse('rule-ack-hosts', kwargs={'rule_id': constants.active_rule}),

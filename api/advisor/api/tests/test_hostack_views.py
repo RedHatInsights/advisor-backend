@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License along
 # with Insights Advisor. If not, see <https://www.gnu.org/licenses/>.
 
-from api.models import AdvisorInventoryHost, Host, HostAck
+from api.models import InventoryHost, Host, HostAck
 from django.test import TestCase
 from django.urls import reverse
 
@@ -326,17 +326,20 @@ class HostAckViewTestCase(TestCase):
         # not a 500 from the HostAck.host foreign key.
         inventory_only_uuid = constants.inventory_only_host_uuid
         now = datetime.now()
-        AdvisorInventoryHost.objects.create(
-            inventory_id=inventory_only_uuid,
+        InventoryHost.objects.create(
+            id=inventory_only_uuid,
             org_id=constants.standard_org,
             account=constants.standard_acct,
             display_name=constants.inventory_only_host_name,
             tags=[],
+            groups=[],
             updated=now,
             created=now,
-            last_check_in=now,
             stale_timestamp=now + timedelta(days=1),
+            stale_warning_timestamp=now + timedelta(days=8),
+            culled_timestamp=now + timedelta(days=15),
             insights_id=constants.inventory_only_host_insights_id,
+            system_profile={},
         )
         self.assertFalse(Host.objects.filter(inventory_id=inventory_only_uuid).exists())
 
@@ -365,17 +368,20 @@ class HostAckViewTestCase(TestCase):
             org_id=constants.alternate_org,
             account=constants.alternate_acct,
         )
-        AdvisorInventoryHost.objects.create(
-            inventory_id=constants.other_org_host_uuid,
+        InventoryHost.objects.create(
+            id=constants.other_org_host_uuid,
             org_id=constants.standard_org,
             account=constants.standard_acct,
             display_name=constants.other_org_host_name,
             tags=[],
+            groups=[],
             updated=now,
             created=now,
-            last_check_in=now,
             stale_timestamp=now + timedelta(days=1),
+            stale_warning_timestamp=now + timedelta(days=8),
+            culled_timestamp=now + timedelta(days=15),
             insights_id=constants.other_org_host_insights_id,
+            system_profile={},
         )
         response = self.client.post(
             reverse('hostack-list'),
