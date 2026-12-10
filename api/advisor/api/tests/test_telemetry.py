@@ -5,7 +5,7 @@ import os
 from django.test import SimpleTestCase
 import thread_storage
 import telemetry
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 try:
     from opentelemetry import baggage
@@ -84,7 +84,11 @@ class TestTelemetryBase(SimpleTestCase):
         telemetry._IS_INITIALIZED = False
         telemetry._INITIALIZED_PID = None
         os.environ["OTEL_ENABLED"] = "true"
-        telemetry.init_telemetry(service_name="test-advisor", force_reinit=True)
+        # Don't install a real global provider in the test process: the rest of
+        # the suite would create spans on it after shutdown_telemetry() below,
+        # and each one would log "Processor is already shutdown".
+        with patch("opentelemetry.trace.set_tracer_provider"):
+            telemetry.init_telemetry(service_name="test-advisor", force_reinit=True)
         self.assertTrue(telemetry._IS_INITIALIZED)
         self.assertEqual(telemetry._INITIALIZED_PID, os.getpid())
 
@@ -92,7 +96,10 @@ class TestTelemetryBase(SimpleTestCase):
         if not OTEL_AVAILABLE:
             self.skipTest("OpenTelemetry packages not installed yet")
         telemetry._IS_INITIALIZED = True
-        telemetry.shutdown_telemetry()
+        mock_provider = MagicMock()
+        with patch("opentelemetry.trace.get_tracer_provider", return_value=mock_provider):
+            telemetry.shutdown_telemetry()
+        mock_provider.shutdown.assert_called_once()
 
 
 class TestSpanExportFiltering(SimpleTestCase):
@@ -540,7 +547,6 @@ class TestOutboundAndDatabaseInstrumentation(SimpleTestCase):
         try:
             import requests
             import responses
-            from opentelemetry import trace
             from opentelemetry.sdk.trace import TracerProvider
             from opentelemetry.sdk.trace.export import SimpleSpanProcessor
             from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -551,10 +557,15 @@ class TestOutboundAndDatabaseInstrumentation(SimpleTestCase):
         exporter = InMemorySpanExporter()
         provider = TracerProvider()
         provider.add_span_processor(SimpleSpanProcessor(exporter))
-        trace.set_tracer_provider(provider)
         tracer = provider.get_tracer("test-requests-tracer")
 
-        RequestsInstrumentor().instrument()
+        # Give the instrumentor the test provider rather than the global one, so
+        # its CLIENT span is recorded instead of being a no-op pass-through.
+        # An earlier init_telemetry() test may have left it instrumented with
+        # the global provider, and instrument() would then keep that binding.
+        if RequestsInstrumentor().is_instrumented_by_opentelemetry:
+            RequestsInstrumentor().uninstrument()
+        RequestsInstrumentor().instrument(tracer_provider=provider)
 
         try:
             with responses.RequestsMock() as rsps:
@@ -570,6 +581,15 @@ class TestOutboundAndDatabaseInstrumentation(SimpleTestCase):
                 sent_headers = rsps.calls[0].request.headers
                 self.assertIn("traceparent", sent_headers)
                 self.assertIn(parent_trace_id, sent_headers["traceparent"])
+
+                # The instrumentor recorded its own CLIENT span under the parent,
+                # and that span is the one the traceparent header names.
+                from opentelemetry.trace import SpanKind
+                client_spans = [s for s in exporter.get_finished_spans() if s.kind == SpanKind.CLIENT]
+                self.assertEqual(len(client_spans), 1)
+                client_span = client_spans[0]
+                self.assertEqual(client_span.parent.span_id, parent_span.get_span_context().span_id)
+                self.assertIn(format(client_span.context.span_id, "016x"), sent_headers["traceparent"])
         finally:
             RequestsInstrumentor().uninstrument()
 
@@ -1167,17 +1187,17 @@ class TestReviewCommentsIssues(SimpleTestCase):
         """
         if not OTEL_AVAILABLE:
             self.skipTest("OpenTelemetry packages not installed yet")
-        from opentelemetry import trace
         os.environ["OTEL_ENABLED"] = "true"
+        # Other tests leave _IS_INITIALIZED set; start from an uninitialized process.
+        telemetry._IS_INITIALIZED = False
+        telemetry._INITIALIZED_PID = None
 
-        telemetry.init_telemetry(service_name="first-service", force_reinit=True)
-        first_provider = trace.get_tracer_provider()
+        with patch("opentelemetry.trace.set_tracer_provider") as set_provider:
+            telemetry.init_telemetry(service_name="first-service", force_reinit=True)
+            telemetry.init_telemetry(service_name="second-service", force_reinit=True)
 
-        telemetry.init_telemetry(service_name="second-service", force_reinit=True)
-        second_provider = trace.get_tracer_provider()
-
-        # Same-process re-init does NOT replace the provider (hack removed)
-        self.assertIs(first_provider, second_provider)
+        # Same-process re-init does NOT set a second provider (hack removed)
+        set_provider.assert_called_once()
 
     def test_comment2_shutdown_telemetry_invokes_provider_methods(self):
         """
