@@ -37,7 +37,11 @@ class DeleteStaleApiHostsTestCase(TestCase):
         self.assertEqual(orig_aih_count, 10)
 
         # Existing hosts remain while they have an AdvisorInventoryHost row.
-        call_command('delete_stale_api_hosts')
+        with self.assertLogs(
+            'api.management.commands.delete_stale_api_hosts', level='INFO'
+        ) as logs:
+            call_command('delete_stale_api_hosts')
+        self.assertIn("Deleted 1 stale API hosts", logs.output[-1])
 
         # Now, the orphaned host 09 (no matching AdvisorInventoryHost) should be deleted.
         self.assertEqual(Host.objects.count(), 10)
@@ -54,9 +58,17 @@ class DeleteStaleApiHostsTestCase(TestCase):
         self.assertLess(update_aih_count, orig_aih_count)
 
         # Now call the command again...
-        call_command('delete_stale_api_hosts')
+        with self.assertLogs(
+            'api.management.commands.delete_stale_api_hosts', level='INFO'
+        ) as logs:
+            call_command('delete_stale_api_hosts')
 
         # And hosts should have been deleted as well
         update_host_count = Host.objects.count()
         self.assertLess(update_host_count, orig_full_host_count)
         self.assertEqual(update_host_count, update_aih_count)
+        # The logged count matches the hosts actually removed.
+        self.assertIn(
+            f"Deleted {orig_full_host_count - 1 - update_host_count} stale API hosts",
+            logs.output[-1]
+        )
