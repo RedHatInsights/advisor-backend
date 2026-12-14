@@ -20,6 +20,7 @@ from os import environ
 import thread_storage
 import time
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -500,3 +501,42 @@ class AdvisorLoggingTestCase(TestCase):
 
         # Set debug level back
         logging_conf.LOG_LEVEL = prev_level
+
+
+class HideExpectedSatellite404sTestCase(TestCase):
+
+    def _record(self, name='django.request', status_code=404,
+                path='/r/insights/v1/systems/abc'):
+        return SimpleNamespace(
+            name=name, status_code=status_code, args=('Not Found', path)
+        )
+
+    @patch.object(logging_conf, 'LOG_LEVEL', 'INFO')
+    def test_drops_expected_satellite_404s(self):
+        self.assertFalse(logging_conf.hide_expected_satellite_404s(self._record()))
+        self.assertFalse(logging_conf.hide_expected_satellite_404s(
+            self._record(path='/r/insights/v1/systems/abc/reports')
+        ))
+
+    @patch.object(logging_conf, 'LOG_LEVEL', 'INFO')
+    def test_keeps_everything_else(self):
+        # Other paths, statuses, loggers and arg shapes are untouched.
+        self.assertTrue(logging_conf.hide_expected_satellite_404s(
+            self._record(path='/api/insights/v1/system/abc/')
+        ))
+        self.assertTrue(logging_conf.hide_expected_satellite_404s(
+            self._record(status_code=500)
+        ))
+        self.assertTrue(logging_conf.hide_expected_satellite_404s(
+            self._record(name='gunicorn.access')
+        ))
+        self.assertTrue(logging_conf.hide_expected_satellite_404s(
+            SimpleNamespace(
+                name='django.request', status_code=404,
+                args='GET /r/insights/v1/systems/abc HTTP/1.1'
+            )
+        ))
+
+    @patch.object(logging_conf, 'LOG_LEVEL', 'DEBUG')
+    def test_debug_keeps_expected_404s(self):
+        self.assertTrue(logging_conf.hide_expected_satellite_404s(self._record()))

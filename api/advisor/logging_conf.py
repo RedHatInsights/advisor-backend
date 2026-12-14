@@ -46,6 +46,33 @@ def hide_metrics(record):
     return True
 
 
+SATELLITE_SYSTEMS_PATH_PREFIX = '/r/insights/v1/systems/'
+
+
+def hide_expected_satellite_404s(record):
+    """
+    Satellite clients routinely ask about systems Advisor does not hold, so a
+    large share of django.request 404 warnings are expected.  gunicorn.access
+    already records every request with its status, so the warning is duplicate
+    noise; drop it outside DEBUG.
+    """
+    if LOG_LEVEL == 'DEBUG':
+        return True
+
+    if getattr(record, 'name', None) != 'django.request':
+        return True
+    if getattr(record, 'status_code', None) != 404:
+        return True
+    record_args = getattr(record, 'args', None)
+    if not isinstance(record_args, (list, tuple)) or len(record_args) < 2:
+        return True
+    path = record_args[1]
+    return not (
+        isinstance(path, str)
+        and path.startswith(SATELLITE_SYSTEMS_PATH_PREFIX)
+    )
+
+
 # Used by Django's settings.py
 LOGGING = {
     'version': 1,
@@ -55,7 +82,7 @@ LOGGING = {
             'level': LOG_LEVEL,
             'class': 'logging.StreamHandler' if ENVIRONMENT == 'dev' else 'advisor_logging.AdvisorStreamHandler',
             'formatter': 'dev' if ENVIRONMENT == 'dev' else 'json',
-            'filters': ['hide_metrics', 'otel_context']
+            'filters': ['hide_metrics', 'hide_expected_satellite_404s', 'otel_context']
         },
     },
     'formatters': {
@@ -126,6 +153,10 @@ LOGGING = {
             '()': 'django.utils.log.CallbackFilter',
             'callback': hide_metrics
         },
+        'hide_expected_satellite_404s': {
+            '()': 'django.utils.log.CallbackFilter',
+            'callback': hide_expected_satellite_404s
+        },
         'otel_context': {
             '()': 'telemetry.OTelContextualFilter',
         },
@@ -170,7 +201,7 @@ def load_cloudwatch_logging():
             'stream_name': str(CW_LOG_STREAM),
             'formatter': 'json',
             'create_log_group': CW_CREATE_LOG_GROUP,
-            'filters': ['hide_metrics', 'otel_context']
+            'filters': ['hide_metrics', 'hide_expected_satellite_404s', 'otel_context']
         }
         for logger in LOGGING['loggers']:
             LOGGING['loggers'][logger]['handlers'].append('cloudwatch')
