@@ -2,6 +2,7 @@
 # This file is part of the Insights Advisor project.
 
 import concurrent.futures
+import logging
 from os.path import abspath, dirname
 import sys
 
@@ -365,3 +366,29 @@ def test_service_handlers_dormant_when_telemetry_uninitialized(mocker, sample_en
 
     # Header extraction MUST NOT be called when disabled
     mock_extract.assert_not_called()
+
+
+TRUNCATION_MESSAGE = "String attribute value exceeds max length of %d, truncating."
+
+
+def test_logging_drops_otel_attribute_truncation_outside_debug(caplog):
+    # The SDK truncation warning fires for routine long db.statement values;
+    # the service must not log it outside DEBUG, like the API.
+    otel_logger = logging.getLogger('opentelemetry.attributes')
+    caplog.set_level(logging.INFO)
+    otel_logger.warning(TRUNCATION_MESSAGE, 1024)
+    otel_logger.warning("Invalid type NoneType for attribute value.")
+
+    # Other warnings from the SDK still propagate to the root handlers.
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.WARNING, "Invalid type NoneType for attribute value."),
+    ]
+
+
+def test_logging_keeps_otel_attribute_truncation_at_debug(caplog):
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger('opentelemetry.attributes').warning(TRUNCATION_MESSAGE, 1024)
+
+    assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+        (logging.DEBUG, TRUNCATION_MESSAGE % 1024),
+    ]

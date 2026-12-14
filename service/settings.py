@@ -127,6 +127,11 @@ DEV_LOG_DATE_FORMAT = "%H:%M:%S"
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+    'filters': {
+        'otel_attribute_truncation': {
+            '()': 'telemetry.OTelAttributeTruncationFilter',
+        },
+    },
     'handlers': {
         'stdout': {
             'level': LOG_LEVEL,
@@ -140,6 +145,14 @@ LOGGING = {
             'handlers': ['stdout'],
             'level': os.environ.get('LOG_LEVEL', 'INFO'),
             'propagate': True,
+        },
+        # The OpenTelemetry SDK logs a WARNING for every span attribute it
+        # truncates to OTEL_SPAN_ATTRIBUTE_VALUE_LENGTH_LIMIT.  Long
+        # db.statement values are routine here, so downgrade that message to
+        # DEBUG rather than flooding production logs.  Other records still
+        # propagate to the root stdout and CloudWatch handlers.
+        'opentelemetry.attributes': {
+            'filters': ['otel_attribute_truncation'],
         },
     },
 }

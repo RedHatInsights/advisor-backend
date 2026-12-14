@@ -30,7 +30,10 @@ class OTelAttributeTruncationFilter(logging.Filter):
     of the limit, not an application problem.
 
     Downgrading to DEBUG keeps the message available when running at debug
-    level without flooding production logs at WARNING.
+    level without flooding production logs at WARNING.  The downgraded record
+    is dropped unless the logger is enabled for DEBUG, so the filter works on
+    its own: a logger can keep propagating to handlers that have no level of
+    their own, such as the service's root and CloudWatch handlers.
     """
 
     TRUNCATION_MESSAGE_PREFIX = "String attribute value exceeds max length"
@@ -43,6 +46,7 @@ class OTelAttributeTruncationFilter(logging.Filter):
         ):
             record.levelno = logging.DEBUG
             record.levelname = "DEBUG"
+            return logging.getLogger(record.name).isEnabledFor(logging.DEBUG)
         return True
 
 

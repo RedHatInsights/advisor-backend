@@ -62,6 +62,15 @@ _sigterm_received = False
 advisor_logging.initialize_logging()
 logger = logging.getLogger(settings.APP_NAME)
 
+# Rule IDs that client content reports on every upload but that Advisor
+# intentionally does not ship.  Their hits are always skipped, so log them at
+# DEBUG; anything else that fails to match a rule stays a WARNING because it
+# signals real content drift.
+EXPECTED_UNKNOWN_RULE_IDS = frozenset({
+    # Test rule: triggers on every archive upload and is never shown to customers.
+    'rhel_system_uname|RHEL_SYSTEM_UNAME',
+})
+
 # Assign build information for Prometheus stats
 prometheus.ADVISOR_SERVICE_VERSION.info(build_info.get_build_info())
 
@@ -410,7 +419,13 @@ def create_db_reports(
                 reported_rule_ids.intersection(report_rule_ids) - set(report_rules_map)
             )
             if unknown_rule_ids:
-                logger.warning(
+                # Only an unexpected ID indicates a real problem; IDs we know
+                # clients report (e.g. the test rule) are routine noise.
+                log_unknown_rules = (
+                    logger.debug if EXPECTED_UNKNOWN_RULE_IDS.issuperset(unknown_rule_ids)
+                    else logger.warning
+                )
+                log_unknown_rules(
                     "Skipping %d reported rule(s) that could not be matched to a rule in the database for system UUID "
                     "(inventory ID) %s in org_id %s: %s",
                     len(unknown_rule_ids), inventory_uuid, org_id, ", ".join(unknown_rule_ids),
