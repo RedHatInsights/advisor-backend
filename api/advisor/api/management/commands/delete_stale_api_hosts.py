@@ -16,11 +16,14 @@
 
 from datetime import timedelta
 from itertools import batched
+import logging
 
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
 from api.models import Host
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -38,6 +41,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         stale_cull_date = timezone.now() - timedelta(days=options['days'])
+        logger.info(
+            "Deleting API hosts not updated since %s that have no inventory host",
+            stale_cull_date.isoformat()
+        )
 
         raw_hosts = Host.objects.raw(
             """
@@ -53,7 +60,12 @@ class Command(BaseCommand):
         # Host has no database FK to AdvisorInventoryHost that supports
         # isnull lookups. Raw SQL identifies orphans; Django handles deletion
         # following all the foreign keys.
+        # delete() also counts rows removed by cascade, so take only Host's.
+        host_count = 0
         for host_batch in batched(raw_hosts, options['batch']):
-            Host.objects.filter(
+            _, batch_deleted = Host.objects.filter(
                 inventory_id__in=[host.inventory_id for host in host_batch]
             ).delete()
+            host_count += batch_deleted.get(Host._meta.label, 0)
+
+        logger.info("Deleted %d stale API hosts", host_count)
