@@ -17,7 +17,10 @@
 from django.test import TestCase
 from django.utils import timezone
 
-from api.models import RuleSet, Rule, RuleCategory, RuleImpact, Resolution
+from api.models import (
+    RuleSet, Rule, RuleCategory, RuleImpact, Resolution,
+    get_reports_subquery, impacted_counts_by_rule,
+)
 from api.tests import constants, update_stale_dates
 from api.permissions import RHIdentityAuthentication, request_object_for_testing
 
@@ -163,6 +166,66 @@ class RuleTestCase(TestCase):
             self.assertIsInstance(rule.impacted_systems_count, int)
             self.assertTrue(hasattr(rule, 'hosts_acked_count'))
             self.assertIsInstance(rule.hosts_acked_count, int)
+
+    def test_rule_for_account_impacted_counts(self):
+        # The grouped counts must match counting each rule's reports
+        # separately, as the correlated subquery used to.
+        rq = request_object_for_testing(auth_by=RHIdentityAuthentication)
+        rules = Rule.objects.for_account(rq)
+        self.assertTrue(any(rule.impacted_systems_count > 0 for rule in rules))
+        for rule in rules:
+            expected = get_reports_subquery(
+                rq, exclude_ineligible_rules=False, rule_id=rule.id
+            ).count()
+            self.assertEqual(rule.impacted_systems_count, expected, rule.rule_id)
+            self.assertEqual(rule.has_reports, expected > 0, rule.rule_id)
+
+        # Filtering and sorting on the annotations still works in SQL.
+        impacting = rules.filter(has_reports=True).order_by('-impacted_systems_count', 'rule_id')
+        counts = [rule.impacted_systems_count for rule in impacting]
+        self.assertTrue(counts)
+        self.assertNotIn(0, counts)
+        self.assertEqual(counts, sorted(counts, reverse=True))
+        self.assertEqual(
+            set(rules.filter(has_reports=False).values_list('impacted_systems_count', flat=True)),
+            {0}
+        )
+
+    def test_rule_for_account_no_report_subquery(self):
+        # The rule query itself must not read the reports table: correlated
+        # report subqueries per rule repeat the host checks for every rule.
+        rq = request_object_for_testing(auth_by=RHIdentityAuthentication)
+        self.assertNotIn('api_currentreport', str(Rule.objects.for_account(rq).query))
+
+    def test_rule_for_account_report_filters(self):
+        rq = request_object_for_testing(auth_by=RHIdentityAuthentication)
+        all_counts = {
+            rule.rule_id: rule.impacted_systems_count
+            for rule in Rule.objects.for_account(rq)
+        }
+        self.assertGreater(all_counts[constants.active_rule], 0)
+        self.assertGreater(all_counts[constants.second_rule], 0)
+
+        rules = Rule.objects.for_account(rq, rule__rule_id=constants.active_rule)
+        for rule in rules:
+            if rule.rule_id == constants.active_rule:
+                self.assertEqual(rule.impacted_systems_count, all_counts[constants.active_rule])
+                self.assertTrue(rule.has_reports)
+            else:
+                self.assertEqual(rule.impacted_systems_count, 0, rule.rule_id)
+                self.assertFalse(rule.has_reports, rule.rule_id)
+
+    def test_rule_for_account_org_without_reports(self):
+        rq = request_object_for_testing(
+            auth_by=RHIdentityAuthentication, org_id='1234567'
+        )
+        rules = Rule.objects.for_account(rq)
+        self.assertTrue(rules.exists())
+        self.assertEqual(impacted_counts_by_rule(rq), {})
+        for rule in rules:
+            self.assertEqual(rule.impacted_systems_count, 0)
+            self.assertFalse(rule.has_reports)
+        self.assertFalse(rules.filter(has_reports=True).exists())
 
     def test_timestamps(self):
         # Fixtures have the timestamps loaded from the data, but here we test

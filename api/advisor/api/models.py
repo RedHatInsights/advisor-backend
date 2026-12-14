@@ -1043,7 +1043,9 @@ class Pathway(ExportModelOperationsMixin('pathway'), models.Model):
     def rules(self, request):
         # Need to use this to make sure we account for acks/hostacks and
         # show impacted systems counts etc.
-        return Rule.objects.for_account(request).filter(pathway=self).order_by('id')
+        return Rule.objects.for_account(
+            request, rule__pathway=self
+        ).filter(pathway=self).order_by('id')
 
     def categories(self, request):
         # If filtering on category, only return pathway categories that are in the filter
@@ -1069,24 +1071,66 @@ class Pathway(ExportModelOperationsMixin('pathway'), models.Model):
         unique_together = (('component', 'resolution_risk_name'), )
 
 
+def impacted_counts_by_rule(request, **report_filters):
+    """
+    Return a dict of rule ID to the number of systems it currently impacts,
+    using all the report filters from the request.  Rules impacting no
+    systems are left out.
+
+    This is one grouped query over the org's reports.  Counting with a
+    correlated subquery per rule repeats the host eligibility checks
+    (staleness, tags, workspaces) for every rule.  When the inventory hosts
+    are not local (e.g. a postgres_fdw foreign table on-premises) that
+    re-fetches the hosts for every report of every rule.
+
+    Extra keyword arguments filter the reports, e.g. `rule__rule_id=...`.
+    """
+    return dict(
+        get_reports_subquery(
+            request, exclude_ineligible_rules=False, **report_filters
+        ).order_by().values('rule_id').annotate(
+            impacted=Count('host')
+        ).values_list('rule_id', 'impacted')
+    )
+
+
 class RuleManager(models.Manager):
-    def for_account(self, request):
+    def for_account(self, request, **report_filters):
         """
         Gives a queryset with an annotation for the number of systems
         currently impacted by each rule, and whether this rule has its
         reports acked.  Only active rules are returned.  The account and
         other settings relating to what rules to show are derived from the
         request object.
+
+        The impacted system counts are calculated once, in a separate query,
+        when this is called.  Extra keyword arguments limit the reports
+        counted, e.g. `rule__rule_id=...` when only one rule is needed.
+        Rules whose reports are excluded this way get a count of zero.
         """
         # At the moment this 'account' name refers to the organisation; we
         # filter everything by matching org_id.  At some point we can do the
         # semantic name change to `for_org()`.
         username = request_to_username(request)
 
-        report_query = get_reports_subquery(
-            request, exclude_ineligible_rules=False, rule_id=OuterRef('id'),
-        )
-        report_count_query = convert_to_count_query(report_query)
+        impacted_counts = impacted_counts_by_rule(request, **report_filters)
+        if impacted_counts:
+            has_reports = Case(
+                When(id__in=list(impacted_counts), then=Value(True)),
+                default=Value(False),
+                output_field=models.BooleanField(),
+            )
+            impacted_systems_count = Case(
+                *[
+                    When(id=rule_id, then=Value(count))
+                    for rule_id, count in impacted_counts.items()
+                ],
+                default=Value(0),
+                output_field=models.IntegerField(),
+            )
+        else:
+            has_reports = Value(False, output_field=models.BooleanField())
+            impacted_systems_count = Value(0, output_field=models.IntegerField())
 
         org_id = request.auth['org_id']
         # Because the only time we can get a rule list is in views that have
@@ -1124,14 +1168,14 @@ class RuleManager(models.Manager):
                 default=Value('disabled'),
                 output_field=models.CharField(),
             ),
-            has_reports=Exists(report_query),
+            has_reports=has_reports,
             playbook_count=models.Subquery(
                 playbooks_for_rule.values('resolution__rule').annotate(
                     playbooks=models.Count('pk')
                 ).values('playbooks'),
                 output_field=models.PositiveSmallIntegerField()
             ),
-            impacted_systems_count=models.Subquery(report_count_query),
+            impacted_systems_count=impacted_systems_count,
             hosts_acked_count=models.Subquery(
                 hosts_acked_for_rule,
                 output_field=models.PositiveSmallIntegerField()
