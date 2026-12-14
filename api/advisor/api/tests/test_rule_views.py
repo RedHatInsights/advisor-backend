@@ -1837,10 +1837,10 @@ class RuleTestCase(TestCase):
 
     def test_rule_ack_hosts_inventory_only_host(self):
         """Bulk-acking a host in AdvisorInventoryHost but not in Host must 400."""
-        from datetime import timedelta, datetime
+        from datetime import timedelta
         from api.models import AdvisorInventoryHost, HostAck
         inventory_only_uuid = constants.inventory_only_host_uuid
-        now = datetime.now()
+        now = timezone.now()
         AdvisorInventoryHost.objects.create(
             inventory_id=inventory_only_uuid,
             org_id=constants.standard_org,

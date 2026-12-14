@@ -17,8 +17,9 @@
 from api.models import AdvisorInventoryHost, Host, HostAck
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from datetime import timedelta, datetime
+from datetime import timedelta
 
 from api.tests import constants, update_stale_dates
 from api.permissions import auth_header_for_testing
@@ -325,7 +326,7 @@ class HostAckViewTestCase(TestCase):
         # upload from it, so it has no Host row.  Acking it must give a 400,
         # not a 500 from the HostAck.host foreign key.
         inventory_only_uuid = constants.inventory_only_host_uuid
-        now = datetime.now()
+        now = timezone.now()
         AdvisorInventoryHost.objects.create(
             inventory_id=inventory_only_uuid,
             org_id=constants.standard_org,
@@ -359,7 +360,7 @@ class HostAckViewTestCase(TestCase):
         # A Host row can exist for this UUID in another org: even though the
         # request org has an inventory row, the ack must be a 400, not link
         # to the other org's Host row.
-        now = datetime.now()
+        now = timezone.now()
         Host.objects.create(
             inventory_id=constants.other_org_host_uuid,
             org_id=constants.alternate_org,

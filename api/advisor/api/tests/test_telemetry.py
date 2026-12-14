@@ -17,6 +17,26 @@ except ImportError:
     OTEL_AVAILABLE = False
 
 
+def _uninstrument_all():
+    """
+    Undo the auto-instrumentation that a real init_telemetry() call applies.
+
+    Otherwise the next test that calls init_telemetry() logs "Attempting to
+    instrument while already instrumented" once per instrumentor, and Django,
+    psycopg2, requests and confluent_kafka stay wrapped for the rest of the suite.
+    """
+    from opentelemetry.instrumentation.confluent_kafka import ConfluentKafkaInstrumentor
+    from opentelemetry.instrumentation.django import DjangoInstrumentor
+    from opentelemetry.instrumentation.psycopg2 import Psycopg2Instrumentor
+    from opentelemetry.instrumentation.requests import RequestsInstrumentor
+
+    for instrumentor in (
+        DjangoInstrumentor(), Psycopg2Instrumentor(), RequestsInstrumentor(), ConfluentKafkaInstrumentor()
+    ):
+        if instrumentor.is_instrumented_by_opentelemetry:
+            instrumentor.uninstrument()
+
+
 class TestTelemetryBase(SimpleTestCase):
     def test_string_to_bool(self):
         # Standard truthy strings
@@ -87,6 +107,7 @@ class TestTelemetryBase(SimpleTestCase):
         # Don't install a real global provider in the test process: the rest of
         # the suite would create spans on it after shutdown_telemetry() below,
         # and each one would log "Processor is already shutdown".
+        self.addCleanup(_uninstrument_all)
         with patch("opentelemetry.trace.set_tracer_provider"):
             telemetry.init_telemetry(service_name="test-advisor", force_reinit=True)
         self.assertTrue(telemetry._IS_INITIALIZED)
@@ -1192,6 +1213,7 @@ class TestReviewCommentsIssues(SimpleTestCase):
         telemetry._IS_INITIALIZED = False
         telemetry._INITIALIZED_PID = None
 
+        self.addCleanup(_uninstrument_all)
         with patch("opentelemetry.trace.set_tracer_provider") as set_provider:
             telemetry.init_telemetry(service_name="first-service", force_reinit=True)
             telemetry.init_telemetry(service_name="second-service", force_reinit=True)
