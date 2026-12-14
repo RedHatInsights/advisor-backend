@@ -277,11 +277,9 @@ class AdvisorLoggingTestCase(TestCase):
         formatted_rec = json.loads(formatted)
         self.assertIn('headers', formatted_rec)
         self.assertEqual(formatted_rec['headers']['REMOTE-ADDR'], 'test')
-        # The identity header is bytes, formatted as a b'' string...
-        self.assertEqual(
-            formatted_rec['headers']['X-RH-IDENTITY'],
-            str(request.META['HTTP_X_RH_IDENTITY'])
-        )
+        # The raw identity blob is dropped outside DEBUG; the fields derived
+        # from it are kept instead (asserted below).
+        self.assertNotIn('X-RH-IDENTITY', formatted_rec['headers'])
         # Fields derived from that:
         self.assertEqual(formatted_rec['account_number'], constants.standard_acct)
         self.assertEqual(formatted_rec['org_id'], constants.standard_org)
@@ -501,6 +499,73 @@ class AdvisorLoggingTestCase(TestCase):
 
         # Set debug level back
         logging_conf.LOG_LEVEL = prev_level
+
+
+class IdentityRedactionTestCase(TestCase):
+
+    def _format_record(self, log_level, extra_identity_attr=False, **identity_opts):
+        request = request_object_for_testing(**identity_opts)
+        request.start_time = time.time()
+        thread_storage.set_value('request', request)
+        thread_storage.set_value('post', None)
+        record = SimpleNamespace()
+        record.name = 'django.request'
+        record.args = ('Not Found', '/r/insights/v1/systems/abc')
+        record.exc_info = None
+        if extra_identity_attr:
+            setattr(record, 'x-rh-identity', 'raw-identity-blob')
+        prev_level = advisor_logging.LOG_LEVEL
+        advisor_logging.LOG_LEVEL = log_level
+        try:
+            return json.loads(advisor_logging.OurFormatter().format(record))
+        finally:
+            advisor_logging.LOG_LEVEL = prev_level
+            thread_storage.set_value('request', None)
+
+    def test_identity_removed_outside_debug(self):
+        formatted_rec = self._format_record('INFO', extra_identity_attr=True)
+        # The raw header and the gunicorn attribute copy are both dropped.
+        self.assertNotIn('X-RH-IDENTITY', formatted_rec['headers'])
+        self.assertNotIn('x-rh-identity', formatted_rec)
+        # The fields decoded from it are kept.
+        self.assertEqual(formatted_rec['account_number'], constants.standard_acct)
+        self.assertEqual(formatted_rec['org_id'], constants.standard_org)
+        self.assertEqual(formatted_rec['username'], constants.test_username)
+        self.assertEqual(formatted_rec['user_id'], constants.test_user_id)
+        self.assertEqual(formatted_rec['identity_type'], 'User')
+        self.assertEqual(formatted_rec['auth_type'], 'jwt-auth')
+        self.assertNotIn('system_cn', formatted_rec)
+
+    def test_system_identity_fields(self):
+        formatted_rec = self._format_record(
+            'INFO', system_opts={'cn': constants.host_01_uuid}
+        )
+        self.assertNotIn('X-RH-IDENTITY', formatted_rec['headers'])
+        self.assertEqual(formatted_rec['identity_type'], 'System')
+        self.assertEqual(formatted_rec['auth_type'], 'cert-auth')
+        self.assertEqual(formatted_rec['system_cn'], constants.host_01_uuid)
+
+    def test_service_account_identity_fields(self):
+        # Service accounts keep username and user_id under 'service_account',
+        # which is the only place to find them once the raw header is dropped.
+        formatted_rec = self._format_record('INFO', service_account={
+            'client_id': 'b69eaf9e-e6a6-4f9e-805e-02987daddfbd',
+            'username': 'service-account-b69eaf9e-e6a6-4f9e-805e-02987daddfbd',
+            'user_id': '33554432',
+        })
+        self.assertNotIn('X-RH-IDENTITY', formatted_rec['headers'])
+        self.assertEqual(formatted_rec['identity_type'], 'ServiceAccount')
+        self.assertEqual(
+            formatted_rec['username'],
+            'service-account-b69eaf9e-e6a6-4f9e-805e-02987daddfbd'
+        )
+        self.assertEqual(formatted_rec['user_id'], '33554432')
+        self.assertNotIn('system_cn', formatted_rec)
+
+    def test_identity_kept_at_debug(self):
+        formatted_rec = self._format_record('DEBUG', extra_identity_attr=True)
+        self.assertIn('X-RH-IDENTITY', formatted_rec['headers'])
+        self.assertIn('x-rh-identity', formatted_rec)
 
 
 class HideExpectedSatellite404sTestCase(TestCase):
