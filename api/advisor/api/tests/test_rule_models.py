@@ -207,6 +207,10 @@ class RuleTestCase(TestCase):
         self.assertGreater(all_counts[constants.second_rule], 0)
 
         rules = Rule.objects.for_account(rq, rule__rule_id=constants.active_rule)
+        # All active rules are still listed, not just the filtered one
+        self.assertEqual(
+            sorted(rule.rule_id for rule in rules), sorted(all_counts)
+        )
         for rule in rules:
             if rule.rule_id == constants.active_rule:
                 self.assertEqual(rule.impacted_systems_count, all_counts[constants.active_rule])

@@ -1048,9 +1048,12 @@ class Pathway(ExportModelOperationsMixin('pathway'), models.Model):
         ).filter(pathway=self).order_by('id')
 
     def categories(self, request):
-        # If filtering on category, only return pathway categories that are in the filter
-        category_ids = self.rules(request).filter(
-            filter_on_param('category_id', category_query_param, request)
+        # If filtering on category, only return pathway categories that are in the filter.
+        # This only needs the active rules in the pathway, not the impacted
+        # systems counts that rules() calculates.
+        category_ids = Rule.objects.filter(
+            filter_on_param('category_id', category_query_param, request),
+            active=True, pathway=self,
         ).order_by().values('category_id').distinct()
         return RuleCategory.objects.filter(id__in=category_ids).order_by('id')
 
