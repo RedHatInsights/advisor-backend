@@ -405,14 +405,29 @@ class TestOTelAttributeTruncationFilter(SimpleTestCase):
             exc_info=None,
         )
 
+    def _truncation_record_with_logger_level(self, level):
+        import logging
+
+        otel_logger = logging.getLogger("opentelemetry.attributes")
+        self.addCleanup(otel_logger.setLevel, otel_logger.level)
+        otel_logger.setLevel(level)
+        return self._record(
+            "opentelemetry.attributes", logging.WARNING,
+            "String attribute value exceeds max length of 1024, truncating.",
+        )
+
+    def test_truncation_warning_is_dropped_outside_debug(self):
+        import logging
+
+        log_filter = telemetry.OTelAttributeTruncationFilter()
+        record = self._truncation_record_with_logger_level(logging.INFO)
+        self.assertFalse(log_filter.filter(record))
+
     def test_truncation_warning_is_downgraded_to_debug(self):
         import logging
 
         log_filter = telemetry.OTelAttributeTruncationFilter()
-        record = self._record(
-            "opentelemetry.attributes", logging.WARNING,
-            "String attribute value exceeds max length of 1024, truncating.",
-        )
+        record = self._truncation_record_with_logger_level(logging.DEBUG)
         self.assertTrue(log_filter.filter(record))
         self.assertEqual(record.levelno, logging.DEBUG)
         self.assertEqual(record.levelname, "DEBUG")

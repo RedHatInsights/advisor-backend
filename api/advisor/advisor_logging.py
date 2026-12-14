@@ -156,11 +156,26 @@ def update_record_from_request(record, request):
                 setattr(record, 'account_number', identity_header['identity']['account_number'])
             if 'org_id' in identity_header['identity']:
                 setattr(record, 'org_id', identity_header['identity']['org_id'])
-            user_record = identity_header['identity'].get('user', {})
-            if 'username' in user_record:
-                setattr(record, 'username', user_record['username'])
-            if 'user_id' in user_record:
-                setattr(record, 'user_id', user_record['user_id'])
+            # Identity kind and auth method help troubleshoot auth and RBAC
+            # problems without logging the raw header (dropped outside DEBUG).
+            for field, attr in (('type', 'identity_type'), ('auth_type', 'auth_type')):
+                value = identity_header['identity'].get(field)
+                if isinstance(value, str):
+                    setattr(record, attr, value)
+            system_record = identity_header['identity'].get('system')
+            if isinstance(system_record, dict) and isinstance(system_record.get('cn'), str):
+                setattr(record, 'system_cn', system_record['cn'])
+            # User and ServiceAccount identities keep username and user_id in
+            # different sections.
+            user_record = (
+                identity_header['identity'].get('user')
+                or identity_header['identity'].get('service_account')
+            )
+            if isinstance(user_record, dict):
+                if 'username' in user_record:
+                    setattr(record, 'username', user_record['username'])
+                if 'user_id' in user_record:
+                    setattr(record, 'user_id', user_record['user_id'])
         except:
             pass  # ignore broken decode and JSON just in case
 
@@ -232,6 +247,17 @@ class OurFormatter(LogstashFormatterV1):
                          "stack_info", "msecs", "relativeCreated"):
                 if hasattr(record, attr):
                     delattr(record, attr)
+
+            # Never keep the raw identity header outside DEBUG.  It is large,
+            # it is auth material, and update_record_from_request has already
+            # decoded it into account_number/org_id/username/user_id.  It can
+            # appear twice: in the headers dict and as the x-rh-identity
+            # attribute copied from gunicorn's request environment.
+            headers = getattr(record, 'headers', None)
+            if isinstance(headers, dict):
+                headers.pop('X-RH-IDENTITY', None)
+            if hasattr(record, 'x-rh-identity'):
+                delattr(record, 'x-rh-identity')
 
             # Reduce size of gunicorn's message field
             if record.name == 'gunicorn.access' and hasattr(record, 'message'):

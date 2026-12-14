@@ -336,6 +336,48 @@ def test_handle_engine_results_warns_on_unknown_rule_ids(
 
 
 @pytest.mark.django_db(transaction=True)
+def test_handle_engine_results_logs_expected_unknown_rule_ids_at_debug(
+    db, service, sample_engine_results, mock_request_post_return_200, caplog
+):
+    # The test rule is reported on every upload but deliberately not shipped,
+    # so it must not produce a warning.
+    test_rule_report = dict(
+        sample_engine_results['results']['reports'][0],
+        rule_id='rhel_system_uname|RHEL_SYSTEM_UNAME', key='RHEL_SYSTEM_UNAME',
+    )
+    sample_engine_results['results']['reports'].append(test_rule_report)
+    caplog.set_level(logging.DEBUG)
+    service.handle_engine_results(sample_engine_results)
+
+    assert not [r for r in caplog.records if r.levelno == logging.WARNING]
+    skipped = [r for r in caplog.records if r.getMessage().startswith('Skipping ')]
+    assert len(skipped) == 1
+    assert skipped[0].levelno == logging.DEBUG
+    assert skipped[0].unknown_rule_ids == ['rhel_system_uname|RHEL_SYSTEM_UNAME']
+
+
+@pytest.mark.django_db(transaction=True)
+def test_handle_engine_results_warns_on_mixed_unknown_rule_ids(
+    db, service, sample_engine_results, mock_request_post_return_200, caplog
+):
+    # A real unknown rule alongside the expected test rule must still warn.
+    valid_report = sample_engine_results['results']['reports'][0]
+    sample_engine_results['results']['reports'].extend([
+        dict(valid_report, rule_id='rhel_system_uname|RHEL_SYSTEM_UNAME', key='RHEL_SYSTEM_UNAME'),
+        dict(valid_report, rule_id='no_such_rule|NO_SUCH_RULE', key='NO_SUCH_RULE'),
+    ])
+    caplog.set_level(logging.INFO)
+    service.handle_engine_results(sample_engine_results)
+
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert warnings[0].unknown_rule_ids == [
+        'no_such_rule|NO_SUCH_RULE',
+        'rhel_system_uname|RHEL_SYSTEM_UNAME',
+    ]
+
+
+@pytest.mark.django_db(transaction=True)
 def test_handle_engine_results_non_string_unknown_rule_ids(
     db, service, sample_engine_results, mock_request_post_return_200, caplog
 ):
