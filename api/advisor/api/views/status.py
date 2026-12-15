@@ -29,6 +29,8 @@ import api.kessel as kessel
 from api.permissions import auth_header_for_testing
 from api.serializers import StatusReadySerializer
 
+from advisor_logging import logger
+
 from drf_spectacular.utils import extend_schema
 
 
@@ -131,6 +133,10 @@ class StatusViewSet(viewsets.ViewSet):
             if part != 'advisor'
         )
         status['errors'] = errors
+        # The probe still passes (200), so log the problems: successful probe
+        # access records are dropped outside DEBUG (logging_conf.hide_probes).
+        if errors:
+            logger.warning("Status check found problems: %s", '; '.join(errors))
         return Response(StatusReadySerializer(
             status, many=False, context={'request': request}
         ).data)
