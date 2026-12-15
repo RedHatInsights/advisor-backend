@@ -469,21 +469,28 @@ class AdvisorLoggingTestCase(TestCase):
         record.args = "GET /metrics HTTP/1.1, 200, 603"
         self.assertFalse(logging_conf.hide_metrics(record))
 
-        # GUnicorn with no args should return True.
+        # Gunicorn with no args should return True.
         record.name = "gunicorn.access"
         delattr(record, 'args')
         self.assertTrue(logging_conf.hide_metrics(record))
 
-        # GUnicorn record with args but not a dict should return True.
+        # Gunicorn record with args but not a dict should return True.
         record.args = "GET /metrics HTTP/1.1, 200, 603"
         self.assertTrue(logging_conf.hide_metrics(record))
 
-        # GUnicorn record with args as dict but not of /metrics should return True.
-        record.args = {'U': '/api/insights/v1/rule/'}
+        # Gunicorn record with args as dict but not of /metrics should return True.
+        record.args = {'r': 'GET /api/insights/v1/rule/ HTTP/1.1'}
         self.assertTrue(logging_conf.hide_metrics(record))
 
-        # GUnicorn record with args dict U=/metrics should return False.
+        # Gunicorn record with only the path ('U') is not matched; the
+        # request line ('r') is what survives OurFormatter.
         record.args = {'U': '/metrics'}
+        self.assertTrue(logging_conf.hide_metrics(record))
+
+        # Gunicorn record with a request line for /metrics should return False.
+        record.args = {'r': 'GET /metrics HTTP/1.1'}
+        self.assertFalse(logging_conf.hide_metrics(record))
+        record.args = {'r': 'GET /metrics?name=foo HTTP/1.1'}
         self.assertFalse(logging_conf.hide_metrics(record))
 
         # LOG_LEVEL=DEBUG should always return true
@@ -494,11 +501,82 @@ class AdvisorLoggingTestCase(TestCase):
         record.args = "GET /metrics HTTP/1.1, 200, 603"
         self.assertTrue(logging_conf.hide_metrics(record))
         record.name = "gunicorn.access"
-        record.args = {'U': '/metrics'}
+        record.args = {'r': 'GET /metrics HTTP/1.1'}
         self.assertTrue(logging_conf.hide_metrics(record))
 
         # Set debug level back
         logging_conf.LOG_LEVEL = prev_level
+
+
+def gunicorn_access_record(request_line, status='200'):
+    return SimpleNamespace(
+        name='gunicorn.access', exc_info=None,
+        args={**gunicorn_args, 'r': request_line, 's': status},
+    )
+
+
+class HideProbesTestCase(TestCase):
+
+    @patch.object(logging_conf, 'LOG_LEVEL', 'INFO')
+    def test_drops_successful_probes(self):
+        for path in (
+            '/api/insights/v1/status/ready/', '/api/insights/v1/status/live/',
+            '/api/insights/v1/status/live/?verbose=1',
+        ):
+            with self.subTest(path=path):
+                self.assertFalse(logging_conf.hide_probes(
+                    gunicorn_access_record(f'GET {path} HTTP/1.1')
+                ))
+
+    @patch.object(logging_conf, 'LOG_LEVEL', 'INFO')
+    def test_keeps_everything_else(self):
+        # A failing probe is still logged.
+        self.assertTrue(logging_conf.hide_probes(gunicorn_access_record(
+            'GET /api/insights/v1/status/ready/ HTTP/1.1', status='503'
+        )))
+        # User requests, including other status endpoints, are kept.
+        for request_line in (
+            'GET /api/insights/v1/rule/ HTTP/1.1',
+            'GET /api/insights/v1/status/ HTTP/1.1',
+            'GET /api/insights/v1/status/ready HTTP/1.1',
+            'GET',
+        ):
+            with self.subTest(request_line=request_line):
+                self.assertTrue(logging_conf.hide_probes(
+                    gunicorn_access_record(request_line)
+                ))
+        # Other loggers and arg shapes are untouched.
+        self.assertTrue(logging_conf.hide_probes(SimpleNamespace(
+            name='django.request', args=('GET /api/insights/v1/status/ready/ HTTP/1.1',)
+        )))
+        self.assertTrue(logging_conf.hide_probes(SimpleNamespace(
+            name='gunicorn.access', args='GET /api/insights/v1/status/ready/ HTTP/1.1'
+        )))
+        self.assertTrue(logging_conf.hide_probes(SimpleNamespace(name='gunicorn.access')))
+
+    @patch.object(logging_conf, 'LOG_LEVEL', 'DEBUG')
+    def test_debug_keeps_probes(self):
+        self.assertTrue(logging_conf.hide_probes(
+            gunicorn_access_record('GET /api/insights/v1/status/ready/ HTTP/1.1')
+        ))
+
+    @patch.object(logging_conf, 'LOG_LEVEL', 'INFO')
+    def test_filters_still_match_after_formatting(self):
+        # With CloudWatch enabled, the second handler's filters see the record
+        # after the first handler's OurFormatter has cut down record.args.
+        thread_storage.set_value('request', None)
+        thread_storage.set_value('post', None)
+        for request_line, log_filter in (
+            ('GET /api/insights/v1/status/live/ HTTP/1.1', logging_conf.hide_probes),
+            ('GET /metrics HTTP/1.1', logging_conf.hide_metrics),
+        ):
+            with self.subTest(request_line=request_line):
+                record = gunicorn_access_record(request_line)
+                record.message = f'- - - [ts] "{request_line}" 200 2 "-" "kube-probe/1.31"'
+                self.assertFalse(log_filter(record))
+                advisor_logging.OurFormatter().format(record)
+                self.assertNotIn('U', record.args)
+                self.assertFalse(log_filter(record))
 
 
 class IdentityRedactionTestCase(TestCase):
