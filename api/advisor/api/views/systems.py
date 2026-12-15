@@ -23,6 +23,8 @@ from rest_framework.response import Response
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, OpenApiParameter
 
+from django.conf import settings
+
 from api.filters import (
     value_of_param, host_tags_query_param, system_type_query_param,
     filter_system_profile_sap_system_query_param,
@@ -101,6 +103,7 @@ class SystemViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             has_disabled_recommendation_query_param,
             system_type_query_param,
         ],
+        tags=[settings.ON_PREMISES_TAG],
     )
     def list(self, request, format=None):
         """
@@ -125,7 +128,8 @@ class SystemViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             filter_system_profile_ansible_query_param,
             system_type_query_param,
         ],
-        responses={200: ReportSerializer(many=True)}
+        responses={200: ReportSerializer(many=True)},
+        tags=[settings.ON_PREMISES_TAG],
     )
     @action(detail=True, pagination_class=None)
     # @set_resource(scope=ResourceScope.HOST)  - needed for Kessel?

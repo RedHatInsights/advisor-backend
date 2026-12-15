@@ -14,8 +14,11 @@
 # You should have received a copy of the GNU General Public License along
 # with Insights Advisor. If not, see <https://www.gnu.org/licenses/>.
 
+from api.models import InventoryHost, Host, HostAck
 from django.test import TestCase
 from django.urls import reverse
+
+from datetime import timedelta, datetime
 
 from api.tests import constants, update_stale_dates
 from api.permissions import auth_header_for_testing
@@ -302,6 +305,97 @@ class HostAckViewTestCase(TestCase):
         self.assertIsInstance(error_json['system_uuid'], list)
         self.assertEqual(len(error_json['system_uuid']), 1)
         self.assertEqual(error_json['system_uuid'][0], 'This field is required.')
+
+        # POST with a non-existent system UUID should return a 400
+        nonexistent_uuid = constants.nonexistent_host_uuid
+        response = self.client.post(
+            reverse('hostack-list'),
+            data={
+                'rule': constants.active_rule,
+                'system_uuid': nonexistent_uuid,
+            },
+            **self.default_header
+        )
+        self.assertEqual(response.status_code, 400)
+        error_json = response.json()
+        self.assertIn('systems', error_json)
+
+    def test_hostack_add_inventory_host_without_advisor_host(self):
+        # A system can be in inventory without Advisor ever having seen an
+        # upload from it, so it has no Host row.  Acking it must give a 400,
+        # not a 500 from the HostAck.host foreign key.
+        inventory_only_uuid = constants.inventory_only_host_uuid
+        now = datetime.now()
+        InventoryHost.objects.create(
+            id=inventory_only_uuid,
+            org_id=constants.standard_org,
+            account=constants.standard_acct,
+            display_name=constants.inventory_only_host_name,
+            tags=[],
+            groups=[],
+            updated=now,
+            created=now,
+            stale_timestamp=now + timedelta(days=1),
+            stale_warning_timestamp=now + timedelta(days=8),
+            culled_timestamp=now + timedelta(days=15),
+            insights_id=constants.inventory_only_host_insights_id,
+            system_profile={},
+        )
+        self.assertFalse(Host.objects.filter(inventory_id=inventory_only_uuid).exists())
+
+        response = self.client.post(
+            reverse('hostack-list'),
+            data={
+                'rule': constants.active_rule,
+                'system_uuid': inventory_only_uuid,
+            },
+            **self.default_header
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(
+            response.json(),
+            {'systems': {"0": [f"Host with UUID '{inventory_only_uuid}' not found"]}}
+        )
+        self.assertFalse(HostAck.objects.filter(host_id=inventory_only_uuid).exists())
+
+    def test_hostack_add_host_record_in_other_org(self):
+        # A Host row can exist for this UUID in another org: even though the
+        # request org has an inventory row, the ack must be a 400, not link
+        # to the other org's Host row.
+        now = datetime.now()
+        Host.objects.create(
+            inventory_id=constants.other_org_host_uuid,
+            org_id=constants.alternate_org,
+            account=constants.alternate_acct,
+        )
+        InventoryHost.objects.create(
+            id=constants.other_org_host_uuid,
+            org_id=constants.standard_org,
+            account=constants.standard_acct,
+            display_name=constants.other_org_host_name,
+            tags=[],
+            groups=[],
+            updated=now,
+            created=now,
+            stale_timestamp=now + timedelta(days=1),
+            stale_warning_timestamp=now + timedelta(days=8),
+            culled_timestamp=now + timedelta(days=15),
+            insights_id=constants.other_org_host_insights_id,
+            system_profile={},
+        )
+        response = self.client.post(
+            reverse('hostack-list'),
+            data={
+                'rule': constants.active_rule,
+                'system_uuid': constants.other_org_host_uuid,
+            },
+            **self.default_header
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('systems', response.json())
+        self.assertFalse(
+            HostAck.objects.filter(host_id=constants.other_org_host_uuid).exists()
+        )
 
     def test_hostack_edit_justification(self):
         response = self.client.put(
