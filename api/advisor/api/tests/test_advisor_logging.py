@@ -169,8 +169,8 @@ class AdvisorLoggingTestCase(TestCase):
         # transform in advisor_logging here?
         long_args = {
             'accept', 'accept-encoding', 'accept-language', 'akamai-origin-hop',
-            'allow', 'cache-control', 'content-length', 'content-type', 'cookie',
-            'cross-origin-opener-policy', 'csrf_cookie', 'forwarded', 'host',
+            'allow', 'cache-control', 'content-length', 'content-type',
+            'cross-origin-opener-policy', 'forwarded', 'host',
             'raw_uri', 'referer', 'referrer-policy', 'remote_addr', 'remote_port',
             'request_method', 'server_software', 'strict-transport-security',
             'true-client-ip', 'user-agent', 'vary', 'via', 'wsgi.errors',
@@ -197,6 +197,25 @@ class AdvisorLoggingTestCase(TestCase):
                 getattr(record, field_name), gunicorn_args.get(field),
                 f"Field {field_name} didn't get copied from {field} to record attribute"
             )
+
+    def test_modify_gunicorn_logs_drops_cookies(self):
+        """
+        Browser requests through the gateway carry session cookies, which can
+        hold auth tokens and have no diagnostic value for this API, so they
+        must never be copied onto the access log record.
+        """
+        record = SimpleNamespace()
+        args_with_cookies = gunicorn_args | {
+            "{cookie}i": "session=secret-session-token; other=value",
+            "{csrf_cookie}e": "secret-csrf-token",
+        }
+        advisor_logging.modify_gunicorn_logs_record(record, args_with_cookies)
+        self.assertFalse(hasattr(record, 'cookie'))
+        self.assertFalse(hasattr(record, 'csrf_cookie'))
+        # Other request headers are still kept.
+        self.assertEqual(
+            getattr(record, 'user-agent'), gunicorn_args['{user-agent}i']
+        )
 
     def test_update_record_from_request(self):
         request = request_object_for_testing()

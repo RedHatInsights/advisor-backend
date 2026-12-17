@@ -99,8 +99,8 @@ def modify_gunicorn_logs_record(record, record_args):
     # and discard the rest.
     long_fields_to_keep = {
         'accept', 'accept-encoding', 'accept-language', 'akamai-origin-hop',
-        'allow', 'cache-control', 'content-length', 'content-type', 'cookie',
-        'cross-origin-opener-policy', 'csrf_cookie', 'forwarded', 'host',
+        'allow', 'cache-control', 'content-length', 'content-type',
+        'cross-origin-opener-policy', 'forwarded', 'host',
         'raw_uri', 'referer', 'referrer-policy', 'remote_addr', 'remote_port',
         'request_method', 'server_software', 'strict-transport-security',
         'true-client-ip', 'user-agent', 'vary', 'via', 'wsgi.errors',
