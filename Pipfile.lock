@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "2bd3969edb70c5874d7509fceb397ae60c108b2a8d07e93be209cecc1dea1a21"
+            "sha256": "3636ddc8e681c755936a7aa41b4d55ed99cb92c4a705f9731924c15fbbb7fc9e"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -42,11 +42,11 @@
         },
         "asgiref": {
             "hashes": [
-                "sha256:5f184dc43b7e763efe848065441eac62229c9f7b0475f41f80e207a114eda4ce",
-                "sha256:e8667a091e69529631969fd45dc268fa79b99c92c5fcdda727757e52146ec133"
+                "sha256:3304fce373d20fcfe5aa986f489e93981e8ef83a002c6fa2525d7a549048f928",
+                "sha256:45b323f140cf35211151344b25541a7221a54ac103353dff0eb9ef3a70817bf9"
             ],
-            "markers": "python_version >= '3.9'",
-            "version": "==3.11.1"
+            "markers": "python_version >= '3.11'",
+            "version": "==3.14.0"
         },
         "attrs": {
             "hashes": [
@@ -416,12 +416,12 @@
         },
         "django": {
             "hashes": [
-                "sha256:25148b1194c47c2e685e5f5e9c5d59c78b075dfd282cb9618861ba6c1708f4d2",
-                "sha256:ad03916ba59523d781ae5c3f631960c23d69a9d9c43cecda52fc23b47e953713"
+                "sha256:409d1ecf060c390f3538f782bfdd89c459152f477b530eb0285d1e73d17561ed",
+                "sha256:54959d52de552eca94266c7d1ca5eff780245457432b0e8c4b26d43637bbc04e"
             ],
             "index": "pypi",
             "markers": "python_version >= '3.12'",
-            "version": "==6.0.6"
+            "version": "==6.0.11"
         },
         "django-bulk-update": {
             "hashes": [
@@ -1360,7 +1360,7 @@
                 "sha256:ca722573f848ff2d30e40ea30f53a104b7dea7635ea9285891263eb2c58fb6e7"
             ],
             "index": "pypi",
-            "markers": "python_version >= '3.8'",
+            "markers": "python_version >= '3.10'",
             "version": "==0.6.1"
         },
         "types-protobuf": {
@@ -1452,11 +1452,11 @@
     "develop": {
         "asgiref": {
             "hashes": [
-                "sha256:5f184dc43b7e763efe848065441eac62229c9f7b0475f41f80e207a114eda4ce",
-                "sha256:e8667a091e69529631969fd45dc268fa79b99c92c5fcdda727757e52146ec133"
+                "sha256:3304fce373d20fcfe5aa986f489e93981e8ef83a002c6fa2525d7a549048f928",
+                "sha256:45b323f140cf35211151344b25541a7221a54ac103353dff0eb9ef3a70817bf9"
             ],
-            "markers": "python_version >= '3.9'",
-            "version": "==3.11.1"
+            "markers": "python_version >= '3.11'",
+            "version": "==3.14.0"
         },
         "ast-serialize": {
             "hashes": [
@@ -1766,12 +1766,12 @@
         },
         "django": {
             "hashes": [
-                "sha256:25148b1194c47c2e685e5f5e9c5d59c78b075dfd282cb9618861ba6c1708f4d2",
-                "sha256:ad03916ba59523d781ae5c3f631960c23d69a9d9c43cecda52fc23b47e953713"
+                "sha256:409d1ecf060c390f3538f782bfdd89c459152f477b530eb0285d1e73d17561ed",
+                "sha256:54959d52de552eca94266c7d1ca5eff780245457432b0e8c4b26d43637bbc04e"
             ],
             "index": "pypi",
             "markers": "python_version >= '3.12'",
-            "version": "==6.0.6"
+            "version": "==6.0.11"
         },
         "django-stubs": {
             "hashes": [
@@ -2354,7 +2354,7 @@
                 "sha256:ca722573f848ff2d30e40ea30f53a104b7dea7635ea9285891263eb2c58fb6e7"
             ],
             "index": "pypi",
-            "markers": "python_version >= '3.8'",
+            "markers": "python_version >= '3.10'",
             "version": "==0.6.1"
         },
         "termcolor": {
