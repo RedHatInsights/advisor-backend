@@ -29,6 +29,29 @@ cfg = app_common_python.LoadedConfig
 CLOWDER_ENABLED = os.getenv('CLOWDER_ENABLED', '').lower() == 'true'
 
 
+def gunicorn_access_path(record):
+    """
+    Return the request path, without its query string, of a gunicorn.access
+    record, or None for any other record.
+
+    Use the request line ('r') rather than the path ('U'): OurFormatter cuts
+    record.args down to the keys of the access-log message, which keep 'r' but
+    not 'U', so a filter on a second handler (CloudWatch) only sees 'r'.
+    """
+    if getattr(record, 'name', None) != 'gunicorn.access':
+        return None
+    record_args = getattr(record, 'args', None)
+    if not isinstance(record_args, dict):
+        return None
+    request_line = record_args.get('r')
+    if not isinstance(request_line, str):
+        return None
+    parts = request_line.split()
+    if len(parts) < 2:
+        return None
+    return parts[1].split('?', 1)[0]
+
+
 def hide_metrics(record):
     # show metrics if in DEBUG
     if LOG_LEVEL == 'DEBUG':
@@ -41,9 +64,28 @@ def hide_metrics(record):
         args = record_args.split()
         if len(args) > 1 and args[0] == 'GET' and args[1] == '/metrics':
             return False
-    elif record_name == 'gunicorn.access' and record_args and isinstance(record_args, dict) and record_args.get('U') == '/metrics':
+    elif gunicorn_access_path(record) == '/metrics':
         return False
     return True
+
+
+# Kubelet readiness and liveness probes, under any API prefix.
+PROBE_PATH_SUFFIXES = ('/status/ready/', '/status/live/')
+
+
+def hide_probes(record):
+    """
+    Kubelet probes hit the status endpoints every few seconds on every API
+    pod, and their access records made up almost all of the API's log lines.
+    Drop the successful ones outside DEBUG; a failing probe is still logged.
+    """
+    if LOG_LEVEL == 'DEBUG':
+        return True
+
+    path = gunicorn_access_path(record)
+    if path is None or not path.endswith(PROBE_PATH_SUFFIXES):
+        return True
+    return not str(record.args.get('s', '')).startswith('2')
 
 
 SATELLITE_SYSTEMS_PATH_PREFIX = '/r/insights/v1/systems/'
@@ -82,7 +124,7 @@ LOGGING = {
             'level': LOG_LEVEL,
             'class': 'logging.StreamHandler' if ENVIRONMENT == 'dev' else 'advisor_logging.AdvisorStreamHandler',
             'formatter': 'dev' if ENVIRONMENT == 'dev' else 'json',
-            'filters': ['hide_metrics', 'hide_expected_satellite_404s', 'otel_context']
+            'filters': ['hide_metrics', 'hide_probes', 'hide_expected_satellite_404s', 'otel_context']
         },
     },
     'formatters': {
@@ -153,6 +195,10 @@ LOGGING = {
             '()': 'django.utils.log.CallbackFilter',
             'callback': hide_metrics
         },
+        'hide_probes': {
+            '()': 'django.utils.log.CallbackFilter',
+            'callback': hide_probes
+        },
         'hide_expected_satellite_404s': {
             '()': 'django.utils.log.CallbackFilter',
             'callback': hide_expected_satellite_404s
@@ -201,7 +247,7 @@ def load_cloudwatch_logging():
             'stream_name': str(CW_LOG_STREAM),
             'formatter': 'json',
             'create_log_group': CW_CREATE_LOG_GROUP,
-            'filters': ['hide_metrics', 'hide_expected_satellite_404s', 'otel_context']
+            'filters': ['hide_metrics', 'hide_probes', 'hide_expected_satellite_404s', 'otel_context']
         }
         for logger in LOGGING['loggers']:
             LOGGING['loggers'][logger]['handlers'].append('cloudwatch')

@@ -58,8 +58,9 @@ class StatusTestCase(TestCase):
             responses.GET, settings.RBAC_URL,
             json={'nonsense': 'complete'}, status=200
         )
-        # No auth required
-        response = self.client.get(reverse('status-ready'))
+        # No auth required, and nothing to warn about
+        with self.assertNoLogs(logger='advisor-log', level='WARNING'):
+            response = self.client.get(reverse('status-ready'))
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.accepted_media_type, constants.json_mime)
         json_data = response.json()
@@ -127,8 +128,12 @@ class StatusTestCase(TestCase):
         responses.add(
             responses.GET, settings.RBAC_URL, body=Timeout()
         )
-        # No auth required
-        response = self.client.get(reverse('status-ready'))
+        # No auth required; the probe passes but the problem is logged
+        with self.assertLogs(logger='advisor-log', level='WARNING') as logs:
+            response = self.client.get(reverse('status-ready'))
+        self.assertEqual(logs.output, [
+            'WARNING:advisor-log:Status check found problems: Error connecting to RBAC: '
+        ])
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.accepted_media_type, constants.json_mime)
         json_data = response.json()
