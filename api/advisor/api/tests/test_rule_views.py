@@ -1041,6 +1041,31 @@ class RuleTestCase(TestCase):
                 self._hosts_acked_counts_correct(rules)
                 self._rating_correct(rules)
 
+    def test_rule_list_impacting_sort_impacted_count(self):
+        # The Recommendations page sorted by impacted systems (RHINENG-34714)
+        response = self.client.get(reverse('rule-list'), data={
+            'impacting': 'true', 'rule_status': 'enabled',
+            'sort': '-impacted_count', 'limit': 20,
+        }, **self.default_header)
+        rules = self._response_is_good(response)
+        self.assertEqual(
+            list(rules), [constants.active_rule, constants.second_rule]
+        )
+        self._impacted_systems_counts_correct(rules)
+        self._hosts_acked_counts_correct(rules)
+
+    def test_rule_detail_impacted_count(self):
+        # Detail views count only the requested rule's reports
+        for rule_id, count in (
+            (constants.active_rule, 4), (constants.second_rule, 2),
+            (constants.acked_rule, 1), (constants.high_sev_rule, 0),
+        ):
+            response = self.client.get(reverse(
+                'rule-detail', kwargs={'rule_id': rule_id}
+            ), **self.default_header)
+            self.assertEqual(response.status_code, 200, rule_id)
+            self.assertEqual(response.json()['impacted_systems_count'], count, rule_id)
+
     def test_rule_list_sort_bad_ordering(self):
         response = self.client.get(reverse('rule-list'), data={
             'sort': 'foo'

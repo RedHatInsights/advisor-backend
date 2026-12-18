@@ -333,7 +333,11 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     lookup_field = 'rule_id'
 
     def get_queryset(self):
-        return Rule.objects.for_account(self.request)
+        # Detail views only need the impacted systems count of one rule.
+        report_filters = {}
+        if self.kwargs.get(self.lookup_field):
+            report_filters['rule__rule_id'] = self.kwargs[self.lookup_field]
+        return Rule.objects.for_account(self.request, **report_filters)
 
     @extend_schema(
         parameters=[

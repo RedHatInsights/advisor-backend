@@ -14,6 +14,8 @@
 # You should have received a copy of the GNU General Public License along
 # with Insights Advisor. If not, see <https://www.gnu.org/licenses/>.
 
+from unittest import mock
+
 from django.test import TestCase
 from django.urls import reverse
 
@@ -31,6 +33,21 @@ class PathwayModelTestCase(TestCase):
         from api.models import Pathway
         pathway = Pathway.objects.get(slug=constants.first_pathway['slug'])
         self.assertEqual(str(pathway), constants.first_pathway['name'])
+
+    def test_categories_skip_impacted_counts(self):
+        # Pathway categories are serialized for each pathway; they must not
+        # run the grouped impacted systems count query.
+        from api.models import Pathway, Rule
+        from api.permissions import RHIdentityAuthentication, request_object_for_testing
+        rq = request_object_for_testing(auth_by=RHIdentityAuthentication)
+        pathway = Pathway.objects.get(slug=constants.first_pathway['slug'])
+        expected = sorted(set(
+            Rule.objects.filter(active=True, pathway=pathway).values_list('category_id', flat=True)
+        ))
+        self.assertTrue(expected)
+        with mock.patch('api.models.impacted_counts_by_rule', side_effect=AssertionError):
+            categories = [category.id for category in pathway.categories(rq)]
+        self.assertEqual(categories, expected)
 
 
 class PathwayViewTestCase(TestCase):
