@@ -364,6 +364,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             workload_query_param,
             host_group_name_query_param, update_method_query_param,
         ],
+        tags=[settings.ON_PREMISES_TAG],
     )
     def list(self, request, format=None):
         """
@@ -419,6 +420,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
 
     @extend_schema(
         parameters=[host_tags_query_param, host_group_name_query_param],
+        tags=[settings.ON_PREMISES_TAG],
     )
     def retrieve(self, request, rule_id, format=None):
         """
@@ -436,6 +438,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
     @extend_schema(
         request=MultiHostAckSerializer(many=False),
         responses={200: MultiAckResponseSerializer(many=False)},
+        tags=[settings.ON_PREMISES_TAG],
     )
     @action(detail=True, methods=['post'])
     def ack_hosts(self, request, rule_id, format=None):
@@ -594,6 +597,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             system_type_query_param,
         ],
         responses={200: SystemsForRuleSerializer(many=False)},
+        tags=[settings.ON_PREMISES_TAG],
     )
     @action(detail=True, renderer_classes=(JSONRenderer, SystemsForRuleCSVRenderer, ))
     def systems(self, request, rule_id, format=None):
@@ -644,6 +648,7 @@ class RuleViewSet(PaginateMixin, viewsets.ReadOnlyModelViewSet):
             system_type_query_param,
         ],
         responses={200: SystemsDetailSerializer(many=True)},
+        tags=[settings.ON_PREMISES_TAG],
         # should_page=True,  # How do we support this now?
     )
     @action(detail=True)

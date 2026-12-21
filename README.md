@@ -489,6 +489,8 @@ These are the actual topics read and written to when we use Kafka
 - `STATIC_URL` - Default: `/apps/insights/`
 - `STATIC_ROOT` - Default: `/tmp/static`
 - `ENABLE_AUTOSUB` - Default: `false`
+- `OPENAPI_SETTINGS_SERVERS` - Overrides the OpenAPI servers URL; Default: `https://console.redhat.com/` (`http://localhost:8000/` when `DEBUG`)
+- `ON_PREMISES_TAG_DESCRIPTION` - Overrides the OpenAPI On Premises tag's description, Default: `Endpoints for On Premises`
 
 # Notes
 
