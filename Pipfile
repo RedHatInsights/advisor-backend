@@ -26,7 +26,6 @@ mypy = "*"
 [packages]
 app-common-python = "*"
 boto3 = "*"
-django = "*"
 django-prometheus = "*"
 django-bulk-update = "*"
 djangorestframework = "==3.18.3"
@@ -60,6 +59,7 @@ certifi = ">=2026.10.19"
 sqlparse = "==0.6.1"
 pyasn1 = "==0.6.5"
 confluent-kafka = "==2.16.0"
+django = ">=6.0.11"
 
 [scripts]
 migratedb = "api/advisor/manage.py migrate"
